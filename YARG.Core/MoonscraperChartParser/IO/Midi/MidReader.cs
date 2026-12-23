@@ -50,7 +50,7 @@ namespace MoonscraperChartEditor.Song.IO
                     break;
                 }
 
-                if (midiEvent is not SequenceTrackNameEvent trackName)
+                if (midiEvent is not SequenceTrackNameEvent trackName || trackName.Text == null)
                 {
                     continue;
                 }
@@ -393,7 +393,7 @@ namespace MoonscraperChartEditor.Song.IO
                 var trackEvent = track.Events[i];
                 absoluteTime += trackEvent.DeltaTime;
 
-                if (MidIOHelper.IsTextEvent(trackEvent, out var text) && !text.Text.Contains('['))
+                if (MidIOHelper.IsTextEvent(trackEvent, out var text) && text.Text != null && !text.Text.Contains('['))
                 {
                     string lyricEvent = TextEvents.LYRIC_PREFIX_WITH_SPACE + text.Text;
                     song.InsertText(new MoonText(lyricEvent, (uint)absoluteTime));
@@ -707,7 +707,7 @@ namespace MoonscraperChartEditor.Song.IO
             {
                 // SysEx event is not a Phase Shift SysEx event
                 YargLogger.LogFormatDebug("Encountered unknown SysEx event at tick {0}: {1}",
-                    absoluteTick, new HexBytesFormat(sysex.Data));
+                    absoluteTick, new HexBytesFormat(sysex.Data ?? System.Array.Empty<byte>()));
                 return;
             }
 

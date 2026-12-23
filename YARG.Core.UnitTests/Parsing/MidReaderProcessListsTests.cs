@@ -544,6 +544,22 @@ public class MidReaderProcessListsTests
     }
 
     [Test]
+    public void SysExTapPhrase_IgnoresEmptyEventsAndAppliesToNotesInsidePhrase()
+    {
+        var green = MidIOHelper.GUITAR_DIFF_START_LOOKUP[Difficulty.Expert];
+        var midi = MakeMidi(MakeTrack(MidIOHelper.GUITAR_TRACK,
+            new TimedMidiEvent(5, new NormalSysExEvent()),
+            PhaseShiftTap(10, start: true),
+            Note(12, 15, green),
+            PhaseShiftTap(20, start: false)));
+
+        var song = MidReader.ReadMidi(midi);
+        var notes = song.GetChart(MoonInstrument.Guitar, Difficulty.Expert).notes;
+        Assert.That(notes, Has.Count.EqualTo(1));
+        AssertHasFlag(notes[0], Flags.Tap);
+    }
+
+    [Test]
     public void SysExTapPhrase_DoesNotIncludeNoteAtExactEndTick()
     {
         var green = MidIOHelper.GUITAR_DIFF_START_LOOKUP[Difficulty.Expert];
