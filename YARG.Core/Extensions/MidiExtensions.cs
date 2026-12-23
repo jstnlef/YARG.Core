@@ -62,7 +62,7 @@ namespace YARG.Core.Extensions
 
                 if (midiEvent.EventType == MidiEventType.SequenceTrackName &&
                     midiEvent is SequenceTrackNameEvent trackName)
-                    return trackName.Text;
+                    return trackName.Text ?? string.Empty;
             }
 
             return "";

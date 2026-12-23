@@ -115,7 +115,7 @@ namespace MoonscraperChartEditor.Song.IO
             set => this.value = (byte)value;
         }
 
-        protected PhaseShiftSysEx() : base(MidiEventType.NormalSysEx)
+        protected PhaseShiftSysEx() : base(MidiEventType.NormalSysEx, 0xF0)
         { }
 
         protected PhaseShiftSysEx(PhaseShiftSysEx other) : this()
@@ -143,8 +143,7 @@ namespace MoonscraperChartEditor.Song.IO
 
         protected static bool TryParseInternal(SysExEvent sysex, PhaseShiftSysEx psSysex)
         {
-            byte[] sysexData = sysex.Data;
-            if (IsPhaseShiftSysex(sysexData))
+            if (sysex.Data is { } sysexData && IsPhaseShiftSysex(sysexData))
             {
                 psSysex.DeltaTime = sysex.DeltaTime;
                 psSysex.m_type = sysexData[INDEX_TYPE];
