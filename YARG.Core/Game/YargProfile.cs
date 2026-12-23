@@ -2,7 +2,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using Newtonsoft.Json;
 using YARG.Core.Chart;
 using YARG.Core.Utility;
 using YARG.Core.Extensions;
@@ -12,6 +11,8 @@ using YARG.Core.IO;
 
 namespace YARG.Core.Game
 {
+    // Profile saves are opt-in. Mark persistent members with DataMember and leave session state unmarked.
+    [DataContract]
     public partial class YargProfile
     {
         /// <summary>
@@ -20,64 +21,87 @@ namespace YARG.Core.Game
         /// </summary>
         internal const int PROFILE_VERSION = 13;
 
+        [DataMember]
         public int Version;
 
+        [DataMember]
         public Guid Id;
+        [DataMember]
         public string Name;
 
         [NonSerialized]
         public YARGImage? Avatar;
 
+        [DataMember]
         public bool IsBot;
 
+        [DataMember]
         public GameMode GameMode;
 
+        [DataMember]
         public PartyVocalsChartPreference PartyVocalsChartPreference;
 
-        [JsonProperty(NullValueHandling = NullValueHandling.Ignore)]
+        [DataMember(EmitDefaultValue = false)]
         public VocalBindingOrigin? VocalBindingOrigin { get; internal set; }
 
-        [JsonIgnore]
         internal Instrument? LegacyVocalInstrument { get; set; }
 
-        [JsonIgnore]
         internal bool HasUnifiedVocalInstrument => GameMode == GameMode.Vocals &&
             CurrentInstrument == Instrument.PartyVocals && VocalBindingOrigin.HasValue;
 
+        [DataMember]
         public float NoteSpeed;
+        [DataMember]
         public float HighwayLength;
 
+        [DataMember]
         public bool LeftyFlip;
 
         /// <summary>
         /// Whether this profile's menu inputs can drive the main menus. When false, the player
         /// can still use their own overshell, but their input never reaches the other menus.
         /// </summary>
+        [DataMember]
         public bool CanControlMenus;
+        [DataMember]
         public bool CanControlOvershell;
 
+        [DataMember]
         public bool RangeEnabled;
 
+        [DataMember]
         public int FourLaneDrumsHighwayOrderingLength;
+        [DataMember]
         public DrumsHighwayItem[] FourLaneDrumsHighwayOrdering;
 
+        [DataMember]
         public int ProDrumsHighwayOrderingLength;
+        [DataMember]
         public DrumsHighwayItem[] ProDrumsHighwayOrdering;
 
+        [DataMember]
         public int FiveLaneDrumsHighwayOrderingLength;
+        [DataMember]
         public DrumsHighwayItem[] FiveLaneDrumsHighwayOrdering;
 
+        [DataMember]
         public bool UseCymbalModels;
 
+        [DataMember]
         public OpenLaneDisplayType OpenLaneDisplayType;
 
+        [DataMember]
         public bool ProKeysChordNames;
 
+        [DataMember]
         public StarPowerActivationType StarPowerActivationType;
 
+        [DataMember]
         public int? AutoConnectOrder;
 
+        [DataMember]
         public long InputCalibrationMilliseconds;
+        [DataMember]
         public double InputCalibrationSeconds
         {
             get => InputCalibrationMilliseconds / 1000.0;
@@ -86,43 +110,50 @@ namespace YARG.Core.Game
 
         public bool HasValidInstrument => HasUnifiedVocalInstrument || GameMode.PossibleInstruments().Contains(CurrentInstrument);
 
+        [DataMember]
         public Guid EnginePreset;
 
         /// <summary>
         /// Client-defined, opaque description of the custom venue character this player prefers.
         /// Persisted with the profile; YARG.Core never interprets the value.
         /// </summary>
+        [DataMember]
         public string CustomCharacter;
 
         /// <summary>
         /// Client-defined, opaque map of the custom venue instruments this player prefers, keyed by
         /// role name. Persisted with the profile; YARG.Core never interprets the keys or the values.
         /// </summary>
+        [DataMember]
         public Dictionary<string, string> CustomInstruments;
 
         /// <summary>
         /// Client-defined, opaque description of the venue character this player used. Only
         /// carried in replays; YARG.Core never interprets the value.
         /// </summary>
-        [JsonIgnore]
         public string VenueCharacter;
 
         /// <summary>
         /// Client-defined, opaque description of the venue instrument this player used. Only
         /// carried in replays; YARG.Core never interprets the value.
         /// </summary>
-        [JsonIgnore]
         public string VenueInstrument;
 
+        [DataMember]
         public Guid ThemePreset;
+        [DataMember]
         public Guid ColorProfile;
+        [DataMember]
         public Guid CameraPreset;
+        [DataMember]
         public Guid HighwayPreset;
+        [DataMember]
         public Guid RockMeterPreset;
 
         /// <summary>
         /// The selected instrument.
         /// </summary>
+        [DataMember]
         public Instrument CurrentInstrument;
 
         /// <summary>
@@ -130,11 +161,13 @@ namespace YARG.Core.Game
         /// is not available for a given chart. This should only be modified when the user explicitly changes their
         /// instrument selection when the previous PreferredInstrument is also available.
         /// </summary>
+        [DataMember]
         public Instrument PreferredInstrument;
 
         /// <summary>
         /// The selected difficulty.
         /// </summary>
+        [DataMember]
         public Difficulty CurrentDifficulty;
 
         /// <summary>
@@ -144,6 +177,7 @@ namespace YARG.Core.Game
         /// does not *explicitly* and *manually* change the difficulty, this value
         /// should remain unchanged.
         /// </summary>
+        [DataMember]
         public Difficulty DifficultyFallback;
 
         /// <summary>
@@ -152,7 +186,7 @@ namespace YARG.Core.Game
         /// so the preference survives visiting a song where it isn't available.
         /// Serialized as "HarmonyIndex" for compatibility with existing profiles.
         /// </summary>
-        [JsonProperty("HarmonyIndex")]
+        [DataMember(Name = "HarmonyIndex")]
         private byte _harmonyIndexFallback;
 
         private byte _harmonyIndex;
@@ -163,7 +197,6 @@ namespace YARG.Core.Game
         /// Setting this counts as an explicit selection and updates the fallback;
         /// use <see cref="ResolveHarmonyIndex"/> for per-song adjustment.
         /// </summary>
-        [JsonIgnore]
         public byte HarmonyIndex
         {
             // Only expose harmony index when playing harmonies, ensures consistent behavior
@@ -197,7 +230,7 @@ namespace YARG.Core.Game
         /// Serialized under the same property name as the old combined value so
         /// existing profiles load unchanged.
         /// </summary>
-        [JsonProperty("CurrentModifiers")]
+        [DataMember(Name = "CurrentModifiers")]
         private Modifier _savedModifiers;
 
         /// <summary>
@@ -206,12 +239,12 @@ namespace YARG.Core.Game
         /// these also update the saved selection. <see cref="ApplySessionModifiers"/> changes
         /// only this value, leaving the saved selection intact.
         /// </summary>
-        [JsonIgnore]
         public Modifier CurrentModifiers { get; private set; }
 
         /// <summary>
         /// The last time this profile was used.
         /// </summary>
+        [DataMember]
         public DateTime LastUsed;
 
         public YargProfile()

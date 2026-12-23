@@ -170,26 +170,27 @@ namespace YARG.Core.Utility
             where T : IEquatable<T>
             where TSplitter : ISplitProcessor<T>
         {
-            remaining = buffer;
+            var rest = buffer;
             var result = ReadOnlySpan<T>.Empty;
 
             // For ignoring empty splits
-            while (result.IsEmpty && !remaining.IsEmpty)
+            while (result.IsEmpty && !rest.IsEmpty)
             {
-                int splitIndex = remaining.IndexOf(split);
+                int splitIndex = rest.IndexOf(split);
                 if (splitIndex < 0)
-                    splitIndex = remaining.Length;
+                    splitIndex = rest.Length;
 
                 // Split on the value
-                result = splitter.GetSegment(remaining, splitIndex);
+                result = splitter.GetSegment(rest, splitIndex);
 
                 // Skip the split value and ignore consecutive split values
-                while (splitIndex < remaining.Length && remaining[splitIndex].Equals(split))
+                while (splitIndex < rest.Length && rest[splitIndex].Equals(split))
                     splitIndex++;
 
-                remaining = splitter.GetRemaining(remaining, splitIndex);
+                rest = splitter.GetRemaining(rest, splitIndex);
             }
 
+            remaining = rest;
             return result;
         }
     }

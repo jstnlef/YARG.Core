@@ -1,6 +1,9 @@
 using System.Drawing;
 using System.IO;
-using Newtonsoft.Json;
+using System.Runtime.Serialization;
+#if !UNITY_5_3_OR_NEWER
+using System.Text.Json.Serialization;
+#endif
 using YARG.Core.Game.Settings;
 using YARG.Core.Utility;
 
@@ -21,7 +24,10 @@ namespace YARG.Core.Game
             public Color GetParticleColor(int index);
         }
 
+        [IgnoreDataMember]
+#if !UNITY_5_3_OR_NEWER
         [JsonIgnore]
+#endif
         public int Version = COLOR_PROFILE_VERSION;
 
         [SettingSubSection]

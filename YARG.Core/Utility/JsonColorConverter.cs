@@ -1,64 +1,47 @@
-﻿using System;
 using System.Drawing;
 using System.Globalization;
+#if UNITY_5_3_OR_NEWER
+using System;
 using Newtonsoft.Json;
+#else
+using System.Text.Json;
+using System.Text.Json.Serialization;
+#endif
 
 namespace YARG.Core.Utility
 {
     public class JsonColorConverter : JsonConverter<Color>
     {
+#if UNITY_5_3_OR_NEWER
         public override void WriteJson(JsonWriter writer, Color value, JsonSerializer serializer)
+            => writer.WriteValue(Format(value));
+
+        public override Color ReadJson(JsonReader reader, Type objectType, Color existingValue,
+            bool hasExistingValue, JsonSerializer serializer) => Parse(reader.Value?.ToString());
+#else
+        public override void Write(Utf8JsonWriter writer, Color value, JsonSerializerOptions options)
+            => writer.WriteStringValue(Format(value));
+
+        public override Color Read(ref Utf8JsonReader reader, System.Type type, JsonSerializerOptions options)
+            => Parse(reader.GetString());
+#endif
+
+        private static string Format(Color color)
         {
-            int argb = value.ToArgb();
-
-            byte a = (byte) ((argb >> 24) & 0xFF);
-
-            // Convert from ARGB to RGBA
-            argb <<= 8;
-            argb |= a;
-
-            writer.WriteValue(argb.ToString("X8"));
+            uint argb = (uint) color.ToArgb();
+            return ((argb << 8) | (argb >> 24)).ToString("X8", CultureInfo.InvariantCulture);
         }
 
-        public override Color ReadJson(JsonReader reader, Type objectType, Color existingValue, bool hasExistingValue,
-            JsonSerializer serializer)
+        private static Color Parse(string? value)
         {
-            if (reader.Value == null)
-            {
-                return Color.White;
-            }
-
-            var value = reader.Value.ToString();
-
-            if (value.Length == 6)
-            {
+            if (value?.Length == 6)
                 value += "FF";
-            } else if(value.Length != 8)
-            {
+
+            if (value?.Length != 8 || !uint.TryParse(value, NumberStyles.AllowHexSpecifier,
+                    CultureInfo.InvariantCulture, out var rgba))
                 return Color.White;
-            }
 
-            try
-            {
-                int rgba = int.Parse(value, NumberStyles.AllowHexSpecifier);
-
-                var a = (byte) (rgba & 0xFF);
-
-                // Convert from RGBA to ARGB
-                rgba >>= 8;
-                // If rgba is negative, the above bit shift will result in the first byte being FF, so we need to clear it.
-                rgba &= 0x00FFFFFF;
-                rgba |= a << 24;
-
-                return Color.FromArgb(rgba);
-            }
-            catch
-            {
-                return Color.White;
-            }
-
+            return Color.FromArgb((int) ((rgba >> 8) | (rgba << 24)));
         }
-
-        public override bool CanRead => true;
     }
 }

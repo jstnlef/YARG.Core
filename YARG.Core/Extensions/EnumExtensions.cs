@@ -4,9 +4,13 @@ using System.Runtime.CompilerServices;
 namespace YARG.Core.Extensions
 {
     public static class EnumExtensions<TEnum>
-        where TEnum : Enum
+        where TEnum : struct, Enum
     {
+#if NET5_0_OR_GREATER
+        public static readonly TEnum[] Values = Enum.GetValues<TEnum>();
+#else
         public static readonly TEnum[] Values = (TEnum[])Enum.GetValues(typeof(TEnum));
+#endif
         public static int Count => Values.Length;
     }
 
