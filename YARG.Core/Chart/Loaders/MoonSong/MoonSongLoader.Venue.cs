@@ -37,7 +37,7 @@ namespace YARG.Core.Chart
             foreach (var moonVenue in _moonSong.venue)
             {
                 // Prefix flags
-                var splitter = moonVenue.text.AsSpan().Split(' ');
+                var splitter = SpanSplitterExtensions.Split(moonVenue.text.AsSpan(), ' ');
                 splitter.MoveNext();
                 var flags = VenueEventFlags.None;
                 foreach (var (prefix, flag) in FlagPrefixLookup)

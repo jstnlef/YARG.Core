@@ -1,5 +1,8 @@
 ﻿using System.IO;
-using Newtonsoft.Json;
+using System.Runtime.Serialization;
+#if !UNITY_5_3_OR_NEWER
+using System.Text.Json.Serialization;
+#endif
 using YARG.Core.Game.Settings;
 
 namespace YARG.Core.Game
@@ -8,7 +11,10 @@ namespace YARG.Core.Game
     {
         private const int ROCK_METER_PRESET_VERSION = 1;
 
+        [IgnoreDataMember]
+#if !UNITY_5_3_OR_NEWER
         [JsonIgnore]
+#endif
         public int Version = ROCK_METER_PRESET_VERSION;
 
         [SettingType(SettingType.Slider)]

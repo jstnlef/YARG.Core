@@ -1,4 +1,5 @@
-﻿using System;
+﻿#if UNITY_5_3_OR_NEWER
+using System;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using YARG.Core.Song;
@@ -53,3 +54,4 @@ namespace YARG.Core.Utility
         }
     }
 }
+#endif

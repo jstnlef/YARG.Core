@@ -1,7 +1,10 @@
 ﻿using System;
 using System.Security.Cryptography;
 using System.Text;
-using Newtonsoft.Json;
+using System.Runtime.Serialization;
+#if !UNITY_5_3_OR_NEWER
+using System.Text.Json.Serialization;
+#endif
 
 namespace YARG.Core.Game
 {
@@ -26,13 +29,19 @@ namespace YARG.Core.Game
         /// <summary>
         /// Determines whether or not the preset should be modifiable in the settings.
         /// </summary>
+        [IgnoreDataMember]
+#if !UNITY_5_3_OR_NEWER
         [JsonIgnore]
+#endif
         public bool DefaultPreset;
 
         /// <summary>
         /// The path of the preset. This is only used to determine the path when it's in class form.
         /// </summary>
+        [IgnoreDataMember]
+#if !UNITY_5_3_OR_NEWER
         [JsonIgnore]
+#endif
         public string? Path;
 
         protected BasePreset(string name, bool defaultPreset)

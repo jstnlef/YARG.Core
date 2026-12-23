@@ -1,16 +1,19 @@
-﻿using Newtonsoft.Json;
+﻿using System.Runtime.Serialization;
 using System;
 
 namespace YARG.Core.Game
 {
     public partial class YargProfile
     {
+        [DataMember]
         [Obsolete("Superseded by highway reordering.")]
         public bool SplitProTomsAndCymbals;
 
+        [DataMember]
         [Obsolete("Superseded by highway reordering.")]
         public bool SwapSnareAndHiHat;
 
+        [DataMember]
         [Obsolete("Superseded by highway reordering.")]
         public bool SwapCrashAndRide;
 

@@ -3,8 +3,6 @@ using System;
 using System.IO;
 using YARG.Core.Extensions;
 using YARG.Core.Game;
-using Newtonsoft.Json;
-using YARG.Core.Utility;
 using YARG.Core.IO;
 
 namespace YARG.Core.Replays
@@ -125,14 +123,6 @@ namespace YARG.Core.Replays
             return preset;
         }
 
-        private static readonly JsonSerializerSettings _jsonSettings = new()
-        {
-            Converters =
-            {
-                new JsonColorConverter()
-            }
-        };
-
         private static void SerializeDict<T>(BinaryWriter writer, Dictionary<Guid, T> dict)
         {
             writer.Write(dict.Count);
@@ -142,7 +132,7 @@ namespace YARG.Core.Replays
                 writer.Write(key);
 
                 // Write preset
-                var json = JsonConvert.SerializeObject(value, _jsonSettings);
+                var json = ReplayPresetJson.Serialize(value);
                 writer.Write(json);
             }
         }
@@ -158,7 +148,7 @@ namespace YARG.Core.Replays
 
                 // Read preset
                 var json = stream.ReadString();
-                var preset = JsonConvert.DeserializeObject<T>(json, _jsonSettings)!;
+                var preset = ReplayPresetJson.Deserialize<T>(json);
 
                 dict.Add(guid, preset);
             }
