@@ -10,13 +10,20 @@ using YARG.Core.Parsing;
 
 namespace YARG.Core.Chart
 {
-    using CurrentPhrases = Dictionary<MoonPhrase.Type, MoonPhrase>;
-
     /// <summary>
     /// Loads chart data from a MoonSong.
     /// </summary>
     internal partial class MoonSongLoader : ISongLoader
     {
+        // Only these phrases affect note flags during the initial pass.
+        private struct CurrentPhrases
+        {
+            public MoonPhrase? StarPower;
+            public MoonPhrase? Solo;
+            public MoonPhrase? BigRockEnding;
+            public MoonPhrase? Glissando;
+        }
+
         private delegate TNote CreateNoteDelegate<TNote>(MoonNote moonNote, CurrentPhrases currentPhrases, List<TNote> notes)
             where TNote : Note<TNote>;
         private delegate void ProcessTextDelegate(MoonText text);
@@ -199,14 +206,25 @@ namespace YARG.Core.Chart
 
                     moonPhraseIndex++;
 
-                    // Match ValidateGuitarPhrase so a rejected fill cannot exclude playable notes from scoring totals.
-                    if (typeof(TNote) == typeof(GuitarNote) && moonPhrase.type == MoonPhrase.Type.BigRockEnding &&
-                        !IsWithinCoda(moonPhrase.tick, moonPhrase.tick + moonPhrase.length))
+                    switch (moonPhrase.type)
                     {
-                        continue;
+                        case MoonPhrase.Type.Starpower:
+                            currentPhrases.StarPower = moonPhrase;
+                            break;
+                        case MoonPhrase.Type.Solo:
+                            currentPhrases.Solo = moonPhrase;
+                            break;
+                        case MoonPhrase.Type.BigRockEnding:
+                            // Match ValidateGuitarPhrase so rejected fills cannot suppress scoring.
+                            if (typeof(TNote) != typeof(GuitarNote) || IsWithinCoda(moonPhrase.tick, moonPhrase.tick + moonPhrase.length))
+                            {
+                                currentPhrases.BigRockEnding = moonPhrase;
+                            }
+                            break;
+                        case MoonPhrase.Type.ProKeys_Glissando:
+                            currentPhrases.Glissando = moonPhrase;
+                            break;
                     }
-
-                    currentPhrases[moonPhrase.type] = moonPhrase;
                 }
 
                 // Send through text events, if requested
@@ -314,7 +332,7 @@ namespace YARG.Core.Chart
             var next = moonNote.NextSeperateMoonNote;
 
             // Star power
-            if (currentPhrases.TryGetValue(MoonPhrase.Type.Starpower, out var starPower) && IsEventInPhrase(moonNote, starPower, inclusiveEnd: false))
+            if (currentPhrases.StarPower is { } starPower && IsEventInPhrase(moonNote, starPower, inclusiveEnd: false))
             {
                 flags |= NoteFlags.StarPower;
 
@@ -330,7 +348,7 @@ namespace YARG.Core.Chart
             }
 
             // Solos
-            if (currentPhrases.TryGetValue(MoonPhrase.Type.Solo, out var solo) && IsEventInPhrase(moonNote, solo, inclusiveEnd: _inclusiveSoloBoundary))
+            if (currentPhrases.Solo is { } solo && IsEventInPhrase(moonNote, solo, inclusiveEnd: _inclusiveSoloBoundary))
             {
                 flags |= NoteFlags.Solo;
 
@@ -348,7 +366,7 @@ namespace YARG.Core.Chart
             // Big Rock Ending
             // End-inclusive: a note charted on the exact tick where the BRE ends is still
             // covered by the BRE lanes and must be suppressed, not treated as a normal note.
-            if (currentPhrases.TryGetValue(MoonPhrase.Type.BigRockEnding, out var bigRockEnding) &&
+            if (currentPhrases.BigRockEnding is { } bigRockEnding &&
                 IsEventInPhrase(moonNote, bigRockEnding, inclusiveEnd: true))
             {
                 flags |= NoteFlags.BigRockEnding;

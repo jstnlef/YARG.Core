@@ -28,7 +28,7 @@ namespace YARG.Core.Chart
             return new(instrument, difficulties);
         }
 
-        private EliteDrumNote CreateEliteDrumNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases,
+        private EliteDrumNote CreateEliteDrumNote(MoonNote moonNote, CurrentPhrases currentPhrases,
             List<EliteDrumNote> notes)
         {
             var pad = GetEliteDrumPad(moonNote);
@@ -36,7 +36,7 @@ namespace YARG.Core.Chart
             var hatState = GetEliteDrumHatState(moonNote);
             var hatPedalType = GetEliteDrumHatPedalType(moonNote);
             var isFlam = GetEliteDrumNoteIsFlam(moonNote);
-            var drumFlags = GetDrumNoteFlags(moonNote, currentPhrases);
+            var drumFlags = GetDrumNoteFlags(moonNote);
             var generalFlags = GetGeneralFlags(moonNote, currentPhrases);
             var channelFlag = GetEliteDrumsChannelFlag(moonNote);
 

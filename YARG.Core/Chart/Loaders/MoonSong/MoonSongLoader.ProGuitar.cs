@@ -21,7 +21,7 @@ namespace YARG.Core.Chart
             return new(instrument, difficulties);
         }
 
-        private ProGuitarNote CreateProGuitarNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases,
+        private ProGuitarNote CreateProGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases,
             List<ProGuitarNote> notes)
         {
             var proString = GetProGuitarString(moonNote);
