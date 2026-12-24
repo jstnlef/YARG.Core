@@ -39,6 +39,13 @@ public class LyricSymbolsTests
         <><<easrt>>a><uy>
         """;
 
+    [TestCase("a-<color=#ff0000>b=c</color>_d", "a<color=#ff0000>b-c</color> d")]
+    [TestCase("a-<b>b_</b><unclosed=c#", "a<b>b </b><unclosed-c")]
+    public void ReplacesSymbolsOnlyOutsideCompleteTags(string lyric, string expected)
+    {
+        Assert.That(LyricSymbols.StripForLyrics(lyric), Is.EqualTo(expected));
+    }
+
     [Test]
     public void LyricsTagStripping()
     {
