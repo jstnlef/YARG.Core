@@ -13,14 +13,19 @@ namespace YARG.Core.Engine.Vocals
         public static VocalEngineConstruction Create(SongChart chart, YargProfile profile,
             VocalSessionDefinition session, VocalsEngineParameters parameters, VocalEngineConsumer consumer)
         {
-            IReadOnlyList<VocalsPart> parts = session.Recording.Scoring switch
+            var parts = PrepareParts(chart, profile, session);
+            return CreateFromParts(chart.SyncTrack, profile, session, parameters, parts, consumer);
+        }
+
+        internal static IReadOnlyList<VocalsPart> PrepareParts(SongChart chart, YargProfile profile,
+            VocalSessionDefinition session)
+        {
+            return session.Recording.Scoring switch
             {
                 VocalScoringRules.Cooperative => VocalChartSelector.PrepareParts(chart, session.EffectiveSelection, profile),
                 VocalScoringRules.Regular => VocalChartSelector.PrepareRecordedParts(chart, session.EffectiveSelection, profile),
                 _ => PartyVocalsChartSelection.CreateModifiedParts(chart, session.SourceInstrument, profile),
             };
-
-            return CreateFromParts(chart.SyncTrack, profile, session, parameters, parts, consumer);
         }
 
         public static VocalEngineConstruction CreateFromParts(SyncTrack sync, YargProfile profile,
