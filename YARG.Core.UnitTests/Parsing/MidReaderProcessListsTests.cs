@@ -363,6 +363,18 @@ public class MidReaderProcessListsTests
     }
 
     [Test]
+    public void ReadMidi_PairsVenueNotesByChannelAndKeepsTheFirstStart()
+    {
+        var song = MidReader.ReadMidi(MakeMidi(MakeTrack(MidIOHelper.VENUE_TRACK,
+            Note(10, 100, 110, channel: 0),
+            Note(20, 70, 110, channel: 15),
+            Note(30, 100, 110, channel: 0)[0])));
+
+        Assert.That(song.venue.Select(venue => (venue.tick, venue.length)),
+            Is.EqualTo(new[] { (10u, 90u), (20u, 50u) }));
+    }
+
+    [Test]
     public void ReadMidi_KeepsVenueEventsAfterUnmatchedNoteOff()
     {
         var song = MidReader.ReadMidi(MakeMidi(MakeTrack(MidIOHelper.VENUE_TRACK,
