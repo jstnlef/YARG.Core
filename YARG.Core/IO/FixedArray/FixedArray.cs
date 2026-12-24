@@ -39,7 +39,12 @@ namespace YARG.Core.IO
         /// <returns>The instance carrying the loaded data</returns>
         public static FixedArray<byte> Read(Stream stream, long numElements, bool vectorize = false)
         {
-            if (stream.Position > stream.Length - numElements)
+            if (numElements < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(numElements));
+            }
+
+            if (numElements > stream.Length - stream.Position)
             {
                 throw new ArgumentException("Length extends past end of stream");
             }
