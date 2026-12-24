@@ -101,7 +101,7 @@ namespace YARG.Core.Chart
         /// Returns this note's parent, and if it's null, returns itself instead.
         /// </summary>
         public TNote ParentOrSelf => Parent ?? (TNote) this;
-        public bool  IsChord      => ChildNotes.Count > 0;
+        public bool  IsChord      => _childNotes is { Count: > 0 };
 
         public bool IsParent => Parent == null;
         public bool IsChild  => !IsParent;
