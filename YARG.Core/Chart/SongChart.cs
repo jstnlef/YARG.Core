@@ -333,16 +333,18 @@ namespace YARG.Core.Chart
         /// clone before mutating.</remarks>
         public InstrumentDifficulty<GuitarNote> GetSixFretPlayableDifficulty(Instrument instrument, Difficulty difficulty,
             bool leftyFlip = false)
-        { //TODO: We want to turn this into a modifier at some point - off by default, but can be turned on if users want it.
-            InstrumentDifficulty<GuitarNote> track;
-            if (instrument.IsSixFret())
-            {
-                track = GetSixFretTrack(instrument).GetDifficulty(difficulty);
-            }
-            else
-            {
-                track = GetFiveFretTrack(instrument).GetDifficulty(difficulty).ConvertFiveFretToSixFret();
-            }
+        {
+            var part = GetSixFretSourceTrack(instrument).GetDifficulty(difficulty);
+            return PrepareSixFretPart(instrument, part, leftyFlip);
+        }
+
+        internal InstrumentTrack<GuitarNote> GetSixFretSourceTrack(Instrument instrument) =>
+            instrument.IsSixFret() ? GetSixFretTrack(instrument) : GetFiveFretTrack(instrument);
+
+        internal static InstrumentDifficulty<GuitarNote> PrepareSixFretPart(Instrument instrument,
+            InstrumentDifficulty<GuitarNote> part, bool leftyFlip)
+        {
+            var track = instrument.IsSixFret() ? part : part.ConvertFiveFretToSixFret();
 
             // Lefty flip mirrors the highway, which swaps the black and white pad rows
             return leftyFlip ? track.FlipSixFretColors() : track;
