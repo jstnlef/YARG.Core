@@ -1562,6 +1562,32 @@ public sealed class PartyVocalsCoordinatorEngineTests
         Assert.That(engine.EngineStats.TotalScore, Is.EqualTo(1000));
     }
 
+    [TestCase(30)]
+    [TestCase(60)]
+    [TestCase(120)]
+    [TestCase(144)]
+    public void BotCreditsBothTicksOfCarriedLyric(int fps)
+    {
+        var part = CreateVocalsPart();
+        var first = new VocalNote(NoteFlags.None, false, 0, 1, 0, 960);
+        var second = new VocalNote(NoteFlags.None, false, 1, 1, 960, 960);
+        // The transition runs at tick 961. The next phrase needs credit for 960 through 962.
+        first.AddChildNote(new VocalNote(60, 0, VocalNoteType.Lyric, 840 / 960d, 122 / 960d, 840, 122));
+        part.NotePhrases.Add(new VocalsPhrase(0, 1, 0, 960, first, new()));
+        part.NotePhrases.Add(new VocalsPhrase(1, 1, 960, 960, second, new()));
+        var engine = new PartyVocalsCoordinatorEngine(part.CloneAsInstrumentDifficulty(),
+            new[] { part }, CreateSyncTrack(), EngineParams, isBot: true, micCount: 1,
+            useSharedDirectCredit: true);
+        var meters = new List<double>();
+        engine.OnPartyVocalsPhrase += (_, results, _) => meters.Add(results.Single().Meter);
+
+        for (int i = 0; i <= fps * 3; i++)
+            engine.Update((double) i / fps);
+
+        Assert.That(meters, Is.EqualTo(new[] { 1d, 1d }));
+        Assert.That(engine.EngineStats.NotesMissed, Is.Zero);
+    }
+
     [Test]
     public void Bot_HitsPercussionNote()
     {
