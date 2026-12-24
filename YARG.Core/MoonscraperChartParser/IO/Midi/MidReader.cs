@@ -983,34 +983,6 @@ namespace MoonscraperChartEditor.Song.IO
             });
         }
 
-        private static void ProcessNoteOnEventAsTomMarker(ref EventProcessParams eventProcessParams, int pad)
-        {
-            ProcessNoteOnEventAsFlagToggle(ref eventProcessParams, MoonNote.Flags.ProDrums_Cymbal, pad);
-
-            var timedEvent = eventProcessParams.timedEvent;
-            uint startTick = (uint)timedEvent.startTick;
-            uint endTick = (uint)timedEvent.endTick;
-            // Exclude the last tick of the marker
-            if (endTick > startTick)
-                --endTick;
-
-            // A marker that covers a note of any difficulty, kicks included, makes the drums pro.
-            // Delay the check until all the notes are in.
-            eventProcessParams.forcingProcessList.Add((ref EventProcessParams processParams) =>
-            {
-                foreach (var difficulty in EnumExtensions<MoonSong.Difficulty>.Values)
-                {
-                    var chart = processParams.song.GetChart(processParams.instrument, difficulty);
-                    MoonObjectHelper.GetRange(chart.notes, startTick, endTick, out _, out int length);
-                    if (length > 0)
-                    {
-                        processParams.tomMarker = true;
-                        return;
-                    }
-                }
-            });
-        }
-
         private static void ProcessNoteOnEventAsFlagTogglePostDelay(ref EventProcessParams eventProcessParams, uint startTick, uint endTick, MoonNote.Flags flags, int individualNoteSpecifier)   // individualNoteSpecifier as -1 to apply to the whole chord
         {
             var song = eventProcessParams.song;
@@ -1028,6 +1000,13 @@ namespace MoonscraperChartEditor.Song.IO
                 var chart = song.GetChart(instrument, difficulty);
 
                 MoonObjectHelper.GetRange(chart.notes, lookbackStart, endTick, out int index, out int length);
+
+                // Any pad (even a kick) inside a tom marker makes the track pro. The last
+                // matching note tells us whether the range extends past the snap lookback.
+                if (flags == MoonNote.Flags.ProDrums_Cymbal && length > 0 && chart.notes[index + length - 1].tick >= startTick)
+                {
+                    eventProcessParams.tomMarker = true;
+                }
 
                 for (int i = index; i < index + length; ++i)
                 {

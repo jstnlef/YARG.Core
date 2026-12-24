@@ -1135,7 +1135,7 @@ namespace MoonscraperChartEditor.Song.IO
 
                 processFnDict.Add(midiKey, (ref EventProcessParams eventProcessParams) =>
                 {
-                    ProcessNoteOnEventAsTomMarker(ref eventProcessParams, pad);
+                    ProcessNoteOnEventAsFlagToggle(ref eventProcessParams, MoonNote.Flags.ProDrums_Cymbal, pad);
                 });
             }
 
