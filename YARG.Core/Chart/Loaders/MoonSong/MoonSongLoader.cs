@@ -417,9 +417,12 @@ namespace YARG.Core.Chart
 
                 note.PreviousNote = parent;
                 parent.NextNote = note;
-                foreach (var child in parent.ChildNotes)
+                if (parent.IsChord)
                 {
-                    child.NextNote = note;
+                    foreach (var child in parent.ChildNotes)
+                    {
+                        child.NextNote = note;
+                    }
                 }
             }
 

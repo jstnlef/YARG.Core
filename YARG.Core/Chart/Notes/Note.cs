@@ -72,7 +72,7 @@ namespace YARG.Core.Chart
 
             private List<TNote> Items => _note?._childNotes ?? Empty;
 
-            public int Count => Items.Count;
+            public int Count => _note?._childNotes?.Count ?? 0;
             public TNote this[int index] => Items[index];
             public List<TNote>.Enumerator GetEnumerator() => Items.GetEnumerator();
 

@@ -179,15 +179,16 @@ namespace YARG.Core.Chart
         public static double GetNoteEndTime<TNote>(this List<TNote> notes)
             where TNote : Note<TNote>
         {
-            if (notes.Count < 1)
-                return 0;
-
+            // Earlier notes and children can sustain past the final chord.
             double timeEnd = 0;
-
-            //child notes or earlier notes may have later end times
             foreach (var chord in notes)
             {
                 timeEnd = Math.Max(timeEnd, chord.TimeEnd);
+                if (!chord.IsChord)
+                {
+                    continue;
+                }
+
                 foreach (var child in chord.ChildNotes)
                 {
                     timeEnd = Math.Max(timeEnd, child.TimeEnd);
