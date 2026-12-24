@@ -24,7 +24,7 @@ namespace YARG.Core.Chart
             public MoonPhrase? Glissando;
         }
 
-        private delegate TNote CreateNoteDelegate<TNote>(MoonNote moonNote, CurrentPhrases currentPhrases, List<TNote> notes)
+        private delegate TNote CreateNoteDelegate<TNote>(MoonNote moonNote, CurrentPhrases currentPhrases, double time)
             where TNote : Note<TNote>;
         private delegate void ProcessTextDelegate(MoonText text);
         private delegate Phrase? ValidatePhraseDelegate(Phrase phrase, List<Phrase> phrases);
@@ -188,6 +188,8 @@ namespace YARG.Core.Chart
         {
             var notes = new List<TNote>(moonChart.notes.Count);
 
+            var tempos = _moonSong.syncTrack.Tempos;
+            int tempoIndex = 0;
             int moonPhraseIndex = 0;
             int moonTextIndex = 0;
 
@@ -247,7 +249,17 @@ namespace YARG.Core.Chart
                     continue;
                 }
 
-                var newNote = createNote(moonNote, currentPhrases, notes);
+                // Notes are sorted. Stop at the first exact match, as LowerBound does for duplicate tempos.
+                while (tempoIndex < tempos.Count && tempos[tempoIndex].Tick < moonNote.tick)
+                {
+                    tempoIndex++;
+                }
+
+                int index = tempoIndex < tempos.Count && tempos[tempoIndex].Tick == moonNote.tick
+                    ? tempoIndex
+                    : tempoIndex - 1;
+                double time = index < 0 ? 0 : _moonSong.TickToTime(moonNote.tick, tempos[index]);
+                var newNote = createNote(moonNote, currentPhrases, time);
                 AddNoteToList(notes, newNote);
             }
 

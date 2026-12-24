@@ -21,8 +21,7 @@ namespace YARG.Core.Chart
             return new(instrument, difficulties);
         }
 
-        private ProGuitarNote CreateProGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases,
-            List<ProGuitarNote> notes)
+        private ProGuitarNote CreateProGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases, double time)
         {
             var proString = GetProGuitarString(moonNote);
             int proFret = GetProGuitarFret(moonNote);
@@ -30,7 +29,6 @@ namespace YARG.Core.Chart
             var generalFlags = GetGeneralFlags(moonNote, currentPhrases);
             var proFlags = GetProGuitarNoteFlags(moonNote);
 
-            double time = _moonSong.TickToTime(moonNote.tick);
             return new ProGuitarNote(proString, proFret, noteType, proFlags, generalFlags, time, GetLengthInTime(time, moonNote.tick, moonNote.length), moonNote.tick, moonNote.length);
         }
 
