@@ -387,51 +387,28 @@ namespace YARG.Core.Chart
         private void AddNoteToList<TNote>(List<TNote> notes, TNote note)
             where TNote : Note<TNote>
         {
-            // The parent of all notes on the current tick
-            var currentParent = notes.Count > 0 ? notes[^1] : null;
-            // Previous parent note (on a different tick)
-            var previousParent = notes.Count > 1 ? notes[^2] : null;
-
-            // If we are not a laned note and the previous note is a laned note without a lane end flag
-            // add the lane end flag to that previous note
-            // if (!note.IsLane && currentParent is { IsLane: true, IsLaneEnd: false })
-            // {
-            //     currentParent.ActivateFlag(NoteFlags.LaneEnd);
-            // }
-
-            // Determine if this is part of a chord
-            if (currentParent != null)
+            if (notes.Count > 0)
             {
-                if (note.Tick == currentParent.Tick)
+                var parent = notes[^1];
+                uint tickGap = note.Tick - parent.Tick;
+                if (tickGap == 0 || tickGap <= _settings.NoteSnapThreshold)
                 {
-                    // Same chord, assign previous and add as child
-                    note.PreviousNote = previousParent;
-                    currentParent.AddChildNote(note);
+                    if (tickGap != 0)
+                    {
+                        note.CopyValuesFrom(parent);
+                    }
+
+                    note.PreviousNote = parent.PreviousNote;
+                    parent.AddChildNote(note);
                     return;
                 }
-                else if ((note.Tick - currentParent.Tick) <= _settings.NoteSnapThreshold)
+
+                note.PreviousNote = parent;
+                parent.NextNote = note;
+                foreach (var child in parent.ChildNotes)
                 {
-                    // Chord needs to be snapped, copy values
-                    note.CopyValuesFrom(currentParent);
-
-                    note.PreviousNote = previousParent;
-                    currentParent.AddChildNote(note);
-                    return;
+                    child.NextNote = note;
                 }
-            }
-
-            // New chord
-            previousParent = currentParent;
-            currentParent = note;
-
-            // Assign next/previous note references
-            if (previousParent is not null)
-            {
-                previousParent.NextNote = currentParent;
-                foreach (var child in previousParent.ChildNotes)
-                    child.NextNote = currentParent;
-
-                currentParent.PreviousNote = previousParent;
             }
 
             notes.Add(note);
