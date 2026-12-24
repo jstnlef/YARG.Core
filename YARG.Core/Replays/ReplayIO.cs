@@ -29,6 +29,7 @@ namespace YARG.Core.Replays
         private static readonly EightCC REPLAY_MAGIC_HEADER_OLD = new('Y', 'A', 'R', 'G', 'P', 'L', 'A', 'Y');
         private static readonly EightCC REPLAY_MAGIC_HEADER = new('Y', 'A', 'R', 'E', 'P', 'L', 'A', 'Y');
         internal const int VOCAL_SESSION_VERSION = 21;
+        internal const int INPUT_CALIBRATION_VERSION = 22;
 
         /// <summary>
         /// OLD_MIN - The lowest version where anything "can" be read, but needs to use a different deserialization due to replay format changes. <br/>
@@ -40,7 +41,7 @@ namespace YARG.Core.Replays
         /// When increasing the replay version, update the "Menu.History.ReplayVersions" localization keys
         /// (replay-engine pairs) to accurately reflect the game versions displayed in the history menu.
         /// </remarks>
-        public static readonly (int OLD_MIN, int METADATA_MIN, int DATA_MIN, int CURRENT) REPLAY_VERSIONS = (4, 6, 9, VOCAL_SESSION_VERSION);
+        public static readonly (int OLD_MIN, int METADATA_MIN, int DATA_MIN, int CURRENT) REPLAY_VERSIONS = (4, 6, 9, INPUT_CALIBRATION_VERSION);
         /// <remarks>
         /// Increase this whenever the engine is functionally changed in any way,
         /// to where a replay may no longer simulate accurately what was originally performed.
