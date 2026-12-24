@@ -261,6 +261,29 @@ public class MidReaderProcessListsTests
         Assert.That(notes.Select(note => note.drumPad), Is.EquivalentTo(new[] { DrumPad.Orange, DrumPad.Blue }));
     }
 
+    [TestCase(10, true)]
+    [TestCase(19, true)]
+    [TestCase(20, false)]
+    public void TomMarker_SnapLookbackTogglesPadButOnlyCoveredNotesEnableProDrums(int kickTick, bool proDrums)
+    {
+        var settings = ParseSettings.Default_Midi;
+        settings.DrumsType = DrumsType.FourLane;
+        settings.NoteSnapThreshold = 1;
+        var midi = MakeMidi(MakeTrack(MidIOHelper.DRUMS_TRACK,
+            Note(9, 15, 98),
+            Note(10, 20, 110),
+            Note(kickTick, kickTick + 5, 96),
+            Note(192, 202, 100),
+            Note(192, 202, 101)));
+
+        var song = MidReader.ReadMidi(ref settings, midi);
+        var notes = song.GetChart(MoonInstrument.Drums, Difficulty.Expert).notes;
+
+        AssertDoesNotHaveFlag(notes.Single(note => note.tick == 9), Flags.ProDrums_Cymbal);
+        var pads = notes.Where(note => note.tick == 192).Select(note => note.drumPad);
+        Assert.That(pads, Is.EquivalentTo(new[] { DrumPad.Orange, proDrums ? DrumPad.Blue : DrumPad.Green }));
+    }
+
     [TestCase(DrumsType.FourLane)]
     [TestCase(DrumsType.Unknown)]
     public void ReadMidi_ReadsBothGreenNotesAtOneTickWithoutTomMarkers(DrumsType drumsType)
