@@ -340,36 +340,29 @@ namespace YARG.Core.Chart
         {
             var flags = NoteFlags.None;
 
-            var previous = moonNote.PreviousSeperateMoonNote;
-            var next = moonNote.NextSeperateMoonNote;
-
-            // Star power
-            if (currentPhrases.StarPower is { } starPower && IsEventInPhrase(moonNote, starPower, inclusiveEnd: false))
+            if (currentPhrases.StarPower is { } starPower && IsEventInPhrase(moonNote, starPower))
             {
                 flags |= NoteFlags.StarPower;
-
-                if (previous == null || !IsEventInPhrase(previous, starPower, inclusiveEnd: false))
+                if (moonNote.PreviousSeperateMoonNote is not { } previous || !IsEventInPhrase(previous, starPower))
                 {
                     flags |= NoteFlags.StarPowerStart;
                 }
 
-                if (next == null || !IsEventInPhrase(next, starPower, inclusiveEnd: false))
+                if (moonNote.NextSeperateMoonNote is not { } next || !IsEventInPhrase(next, starPower))
                 {
                     flags |= NoteFlags.StarPowerEnd;
                 }
             }
 
-            // Solos
-            if (currentPhrases.Solo is { } solo && IsEventInPhrase(moonNote, solo, inclusiveEnd: _inclusiveSoloBoundary))
+            if (currentPhrases.Solo is { } solo && IsEventInPhrase(moonNote, solo, _inclusiveSoloBoundary))
             {
                 flags |= NoteFlags.Solo;
-
-                if (previous == null || !IsEventInPhrase(previous, solo, inclusiveEnd: _inclusiveSoloBoundary))
+                if (moonNote.PreviousSeperateMoonNote is not { } previous || !IsEventInPhrase(previous, solo, _inclusiveSoloBoundary))
                 {
                     flags |= NoteFlags.SoloStart;
                 }
 
-                if (next == null || !IsEventInPhrase(next, solo, inclusiveEnd: _inclusiveSoloBoundary))
+                if (moonNote.NextSeperateMoonNote is not { } next || !IsEventInPhrase(next, solo, _inclusiveSoloBoundary))
                 {
                     flags |= NoteFlags.SoloEnd;
                 }

@@ -57,6 +57,34 @@ namespace YARG.Core.UnitTests.Parsing
         }
 
         [Test]
+        public void OverlappingSoloAndStarPowerUseDifferentEndBoundaries()
+        {
+            var chartText = ChartText.Chart(
+                ChartText.SongSection(),
+                ChartText.SyncSection(),
+                ChartText.Section("ExpertSingle",
+                    $"500 = E \"{TextEvents.SOLO_START}\"",
+                    "500 = S 2 500",
+                    "600 = N 1 0",
+                    "600 = N 2 0",
+                    $"1000 = E \"{TextEvents.SOLO_END}\"",
+                    "1000 = N 3 0"));
+
+            var notes = LoadFiveFretGuitarTrack(chartText).GetDifficulty(YargDifficulty.Expert).Notes;
+            Assert.That(notes, Has.Count.EqualTo(2));
+            Assert.That(notes[0].IsChord, Is.True);
+            foreach (var note in notes[0].AllNotes)
+            {
+                Assert.That(note.IsStarPowerStart && note.IsStarPowerEnd, Is.True);
+                Assert.That(note.IsSoloStart, Is.True);
+                Assert.That(note.IsSoloEnd, Is.False);
+            }
+
+            Assert.That(notes[1].IsStarPower, Is.False);
+            Assert.That(notes[1].IsSoloEnd, Is.True);
+        }
+
+        [Test]
         public void SoloBoundaries_NoteAtSoloEndTick_HasSoloFlag()
         {
             // Solo from tick 500 to 1000 (inclusive end)
