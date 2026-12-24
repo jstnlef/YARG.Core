@@ -95,8 +95,9 @@ namespace YARG.Core.Chart
 
                 if (lookup != null && lookup.TryGetValue(animNote.text, out var animType))
                 {
+                    double time = _moonSong.TickToTime(animNote.tick);
                     animationEvents.Add(new AnimationEvent(animType,
-                        _moonSong.TickToTime(animNote.tick), GetLengthInTime(animNote), animNote.tick,
+                        time, GetLengthInTime(time, animNote.tick, animNote.length), animNote.tick,
                         animNote.length));
                 }
             }

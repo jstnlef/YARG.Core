@@ -174,7 +174,7 @@ namespace YARG.Core.Chart
             {
                 // Moving on to the next event, so save previous
                 double time = _moonSong.TickToTime(currentEvent.tick);
-                double length = GetLengthInTime(currentEvent);
+                double length = GetLengthInTime(time, currentEvent.tick, currentEvent.length);
                 var subject = CameraCutEvent.CameraCutSubject.Random;
 
                 if (currentCutSubjects.Count == 1)
@@ -256,11 +256,12 @@ namespace YARG.Core.Chart
         {
             if (currentEvent != null)
             {
+                double time = _moonSong.TickToTime(currentEvent.tick);
                 events.OrderedInsert(new(
                     type,
                     performers,
-                    _moonSong.TickToTime(currentEvent.tick),
-                    GetLengthInTime(currentEvent),
+                    time,
+                    GetLengthInTime(time, currentEvent.tick, currentEvent.length),
                     currentEvent.tick,
                     currentEvent.length
                 ));
@@ -340,20 +341,15 @@ namespace YARG.Core.Chart
         {
             if (currentEvent != null && type != null)
             {
+                double time = _moonSong.TickToTime(currentEvent.tick);
                 events.OrderedInsert(new(type.Value,
-                    _moonSong.TickToTime(currentEvent.tick),
-                    GetLengthInTime(currentEvent),
+                    time,
+                    GetLengthInTime(time, currentEvent.tick, currentEvent.length),
                     currentEvent.tick,
                     currentEvent.length));
             }
 
             currentEvent = null;
-        }
-
-        private double GetLengthInTime(MoonVenue ev)
-        {
-            double time = _moonSong.TickToTime(ev.tick);
-            return GetLengthInTime(time, ev.tick, ev.length);
         }
     }
 }
