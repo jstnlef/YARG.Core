@@ -1,6 +1,5 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Text;
 using YARG.Core.Utility;
 
@@ -127,21 +126,22 @@ namespace YARG.Core.Chart
             { SPACE_ESCAPE_SYMBOL,       ' ' },
         };
 
-        private static readonly Dictionary<string, string> VOCALS_STRIP_REPLACEMENTS
+        private static readonly Dictionary<char, char> VOCALS_STRIP_REPLACEMENTS
             = CreateStripReplacements(VOCALS_STRIP_SYMBOLS, VOCALS_SYMBOL_REPLACEMENTS);
 
-        private static readonly Dictionary<string, string> LYRICS_STRIP_REPLACEMENTS
+        private static readonly Dictionary<char, char> LYRICS_STRIP_REPLACEMENTS
             = CreateStripReplacements(LYRICS_STRIP_SYMBOLS, LYRICS_SYMBOL_REPLACEMENTS);
 
-        private static Dictionary<string, string> CreateStripReplacements(
+        private static Dictionary<char, char> CreateStripReplacements(
             HashSet<char> strip, Dictionary<char, char> replace)
         {
-            // Add strip characters first to ensure they don't mess with the replacements
-            return strip.Select((c) => new KeyValuePair<char, char>(c, '\0'))
-                .Concat(replace)
-                .ToDictionary(
-                    (pair) => pair.Key != '\0' ? pair.Key.ToString() : string.Empty,
-                    (pair) => pair.Value != '\0' ? pair.Value.ToString() : string.Empty);
+            var replacements = new Dictionary<char, char>(replace);
+            foreach (char symbol in strip)
+            {
+                replacements.Add(symbol, '\0');
+            }
+
+            return replacements;
         }
 
         // Rich text tags allowed by Clone Hero
@@ -211,82 +211,59 @@ namespace YARG.Core.Chart
 
         public static string StripForVocals(string lyric)
         {
-            lyric = RichTextUtils.StripRichTextTags(lyric);
-
-            var lyricBuffer = new StringBuilder(lyric);
-            foreach (var (symbol, replacement) in VOCALS_STRIP_REPLACEMENTS)
+            if (lyric.Contains('<'))
             {
-                lyricBuffer.Replace(symbol, replacement);
+                lyric = RichTextUtils.StripRichTextTags(lyric);
             }
 
-            return lyricBuffer.ToString();
+            return ReplaceSymbols(lyric, VOCALS_STRIP_REPLACEMENTS, preserveTags: false);
         }
 
         public static string StripForLyrics(string lyric)
         {
-            lyric = RichTextUtils.StripRichTextTags(lyric, ~LYRICS_ALLOWED_TAGS);
-            lyric = RichTextUtils.ReplaceColorNames(lyric);
-
-            var lyricBuffer = new StringBuilder();
-            var segmentBuffer = new StringBuilder();
-
-            // Need to ensure rich text tags are not stripped
-            int tagIndex;
-            var remaining = lyric.AsSpan();
-            while ((tagIndex = remaining.IndexOf('<')) >= 0)
+            if (lyric.Contains('<'))
             {
-                // Split out segment before the tag
-                var segment = remaining[..tagIndex];
-                var tag = remaining[tagIndex..];
+                lyric = RichTextUtils.StripRichTextTags(lyric, ~LYRICS_ALLOWED_TAGS);
+                lyric = RichTextUtils.ReplaceColorNames(lyric);
+            }
 
-                // Find end of the tag
-                int tagCloseIndex = tag.IndexOf('>');
-                if (tagCloseIndex < 0)
-                    break;
+            return ReplaceSymbols(lyric, LYRICS_STRIP_REPLACEMENTS, preserveTags: true);
+        }
 
-                // Include closing in tag split
-                tagCloseIndex++;
-
-                if (tagCloseIndex >= tag.Length)
+        private static string ReplaceSymbols(string lyric, Dictionary<char, char> replacements, bool preserveTags)
+        {
+            StringBuilder? result = null;
+            int start = 0;
+            for (int i = 0; i < lyric.Length; i++)
+            {
+                if (preserveTags && lyric[i] == '<')
                 {
-                    remaining = ReadOnlySpan<char>.Empty;
-                }
-                else
-                {
-                    remaining = tag[tagCloseIndex..];
-                    tag = tag[..tagCloseIndex];
-                }
-
-                // Run through replacements on segment
-                if (!segment.IsEmpty)
-                {
-                    segmentBuffer.Append(segment);
-                    foreach (var (symbol, replacement) in LYRICS_STRIP_REPLACEMENTS)
+                    int close = lyric.IndexOf('>', i);
+                    if (close >= 0)
                     {
-                        segmentBuffer.Replace(symbol, replacement);
+                        i = close;
+                        continue;
                     }
 
-                    lyricBuffer.Append(segmentBuffer);
-                    segmentBuffer.Clear();
+                    // No closing bracket remains, so the rest is plain text.
+                    preserveTags = false;
                 }
 
-                // Insert tag unmodified
-                lyricBuffer.Append(tag);
-            }
-
-            // Final segment of characters
-            if (!remaining.IsEmpty)
-            {
-                segmentBuffer.Append(remaining);
-                foreach (var (symbol, replacement) in LYRICS_STRIP_REPLACEMENTS)
+                if (!replacements.TryGetValue(lyric[i], out char replacement))
                 {
-                    segmentBuffer.Replace(symbol, replacement);
+                    continue;
                 }
 
-                lyricBuffer.Append(segmentBuffer);
+                result ??= new StringBuilder(lyric.Length);
+                result.Append(lyric, start, i - start);
+                if (replacement != '\0')
+                {
+                    result.Append(replacement);
+                }
+                start = i + 1;
             }
 
-            return lyricBuffer.ToString();
+            return result == null ? lyric : result.Append(lyric, start, lyric.Length - start).ToString();
         }
     }
 }
