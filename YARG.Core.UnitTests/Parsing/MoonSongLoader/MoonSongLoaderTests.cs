@@ -19,6 +19,29 @@ namespace YARG.Core.UnitTests.Parsing
         }
 
         [Test]
+        public void NoteTimesMatchTickToTimeAcrossDuplicateTempoMarkers()
+        {
+            var song = CreateSong();
+            // Distinct times make the choice of marker observable at the exact tick.
+            song.syncTrack.Tempos.Add(new TempoChange(90, 1, TICKS(2)));
+            song.syncTrack.Tempos.Add(new TempoChange(60, 2, TICKS(2)));
+            var chart = song.GetChart(MoonSong.MoonInstrument.Guitar, MoonSong.Difficulty.Expert);
+            chart.Add(new MoonNote(TICKS(1), (int) MoonNote.GuitarFret.Green));
+            chart.Add(new MoonNote(TICKS(2), (int) MoonNote.GuitarFret.Red));
+            chart.Add(new MoonNote(TICKS(3), (int) MoonNote.GuitarFret.Yellow));
+
+            var notes = new MoonSongLoader(song, ParseSettings.Default)
+                .LoadGuitarTrack(Instrument.FiveFretGuitar)
+                .GetDifficulty(Difficulty.Expert).Notes;
+
+            Assert.That(notes, Has.Count.EqualTo(3));
+            foreach (var note in notes)
+            {
+                Assert.That(note.Time, Is.EqualTo(song.TickToTime(note.Tick)));
+            }
+        }
+
+        [Test]
         public void GuitarNoteLengthsRespectTempoChangesAndZeroLengthNotes()
         {
             var song = CreateSong();

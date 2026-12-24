@@ -28,8 +28,7 @@ namespace YARG.Core.Chart
             return new(instrument, difficulties);
         }
 
-        private EliteDrumNote CreateEliteDrumNote(MoonNote moonNote, CurrentPhrases currentPhrases,
-            List<EliteDrumNote> notes)
+        private EliteDrumNote CreateEliteDrumNote(MoonNote moonNote, CurrentPhrases currentPhrases, double time)
         {
             var pad = GetEliteDrumPad(moonNote);
             var noteDynamics = GetEliteDrumNoteDynamics(moonNote);
@@ -42,7 +41,6 @@ namespace YARG.Core.Chart
 
             var isDoubleKick = moonNote.eliteDrumPad is MoonNote.EliteDrumPad.Kick && ((moonNote.flags & MoonNote.Flags.InstrumentPlus) != 0);
 
-            double time = _moonSong.TickToTime(moonNote.tick);
             return new(pad, noteDynamics, hatState, hatPedalType, isFlam, drumFlags, generalFlags, channelFlag, time, moonNote.tick, isDoubleKick);
         }
 

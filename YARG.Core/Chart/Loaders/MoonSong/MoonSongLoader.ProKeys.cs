@@ -26,14 +26,12 @@ namespace YARG.Core.Chart
             return new(instrument, difficulties);
         }
 
-        private ProKeysNote CreateProKeysNote(MoonNote moonNote, CurrentPhrases currentPhrases,
-            List<ProKeysNote> notes)
+        private ProKeysNote CreateProKeysNote(MoonNote moonNote, CurrentPhrases currentPhrases, double time)
         {
             var key = moonNote.proKeysKey;
             var generalFlags = GetGeneralFlags(moonNote, currentPhrases);
             var proKeysFlags = GetProKeysNoteFlags(moonNote, currentPhrases);
 
-            double time = _moonSong.TickToTime(moonNote.tick);
             return new ProKeysNote(key, proKeysFlags, generalFlags, time, GetLengthInTime(time, moonNote.tick, moonNote.length),
                 moonNote.tick, moonNote.length);
         }

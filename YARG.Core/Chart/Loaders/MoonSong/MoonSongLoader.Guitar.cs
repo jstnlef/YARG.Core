@@ -34,27 +34,22 @@ namespace YARG.Core.Chart
             return track;
         }
 
-        private GuitarNote CreateFiveFretGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases,
-            List<GuitarNote> notes)
+        private GuitarNote CreateFiveFretGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases, double time)
         {
             var fret = GetFiveFretGuitarFret(moonNote);
             var noteType = GetGuitarNoteType(moonNote);
             var generalFlags = GetGeneralFlags(moonNote, currentPhrases);
             var guitarFlags = GetGuitarNoteFlags(moonNote);
 
-            double time = _moonSong.TickToTime(moonNote.tick);
             return new GuitarNote(fret, noteType, guitarFlags, generalFlags, time, GetLengthInTime(time, moonNote.tick, moonNote.length), moonNote.tick, moonNote.length);
         }
 
-        private GuitarNote CreateFiveFretBeginnerNote(MoonNote moonNote, CurrentPhrases currentPhrases,
-            List<GuitarNote> notes)
+        private GuitarNote CreateFiveFretBeginnerNote(MoonNote moonNote, CurrentPhrases currentPhrases, double time)
         {
             var fret = FiveFretGuitarFret.Wildcard;
             var noteType = GuitarNoteType.Strum;
             var generalFlags = GetGeneralFlags(moonNote, currentPhrases);
             var guitarFlags = GuitarNoteFlags.None;
-
-            double time = _moonSong.TickToTime(moonNote.tick);
 
             uint tickLength;
 
@@ -73,15 +68,13 @@ namespace YARG.Core.Chart
             return new GuitarNote(fret, noteType, guitarFlags, generalFlags, time, timeLength, moonNote.tick, tickLength);
         }
 
-        private GuitarNote CreateSixFretGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases,
-            List<GuitarNote> notes)
+        private GuitarNote CreateSixFretGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases, double time)
         {
             var fret = GetSixFretGuitarFret(moonNote);
             var noteType = GetGuitarNoteType(moonNote);
             var generalFlags = GetGeneralFlags(moonNote, currentPhrases);
             var guitarFlags = GetGuitarNoteFlags(moonNote);
 
-            double time = _moonSong.TickToTime(moonNote.tick);
             return new GuitarNote(fret, noteType, guitarFlags, generalFlags, time, GetLengthInTime(time, moonNote.tick, moonNote.length), moonNote.tick, moonNote.length);
         }
 
