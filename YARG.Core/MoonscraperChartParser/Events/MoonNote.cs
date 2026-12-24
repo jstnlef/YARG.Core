@@ -2,8 +2,6 @@
 // See LICENSE in project root for license information.
 
 using System;
-using System.Collections;
-using System.Collections.Generic;
 
 namespace MoonscraperChartEditor.Song
 {
@@ -358,35 +356,34 @@ namespace MoonscraperChartEditor.Song
             return MoonNoteType.Strum;
         }
 
-        public class Chord : IEnumerable<MoonNote>
+        public struct Chord
         {
-            private readonly MoonNote _baseMoonNote;
-            public Chord(MoonNote note) : base()
-            {
-                _baseMoonNote = note;
-            }
+            private MoonNote? _next;
 
-            public IEnumerator<MoonNote> GetEnumerator()
+            public Chord(MoonNote note)
             {
-                var note = _baseMoonNote;
-
+                // Any member can be the starting point, but traversal is always in chart order.
                 while (note.previous != null && note.previous.tick == note.tick)
                 {
                     note = note.previous;
                 }
 
-                yield return note;
-
-                while (note.next != null && note.tick == note.next.tick)
-                {
-                    note = note.next;
-                    yield return note;
-                }
+                _next = note;
+                Current = null!;
             }
 
-            IEnumerator IEnumerable.GetEnumerator()
+            public Chord GetEnumerator() => this;
+
+            public MoonNote Current { get; private set; }
+
+            public bool MoveNext()
             {
-                return GetEnumerator();
+                if (_next == null)
+                    return false;
+
+                Current = _next;
+                _next = Current.next?.tick == Current.tick ? Current.next : null;
+                return true;
             }
         }
 
