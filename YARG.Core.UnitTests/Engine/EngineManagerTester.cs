@@ -4,6 +4,7 @@ using YARG.Core.Chart;
 using YARG.Core.Engine;
 using YARG.Core.Engine.Drums;
 using YARG.Core.Engine.Guitar;
+using YARG.Core.Engine.Guitar.Engines;
 using YARG.Core.Engine.Keys;
 using YARG.Core.Game;
 
@@ -202,6 +203,56 @@ public class EngineManagerTester : EngineTester
         var starpowerSection2 = new EngineManager.StarPowerSection(8.4000003337860107, 9.737500386933485, phrase2);
 
         Assert.That(starpowerSection1.TickAlmostEquals(starpowerSection2, 16), Is.False);
+    }
+
+    [TestCase("012")]
+    [TestCase("021")]
+    [TestCase("102")]
+    [TestCase("120")]
+    [TestCase("201")]
+    [TestCase("210")]
+    public void UnisonToleranceChainUsesSameGroupsInEveryOrder(string order)
+    {
+        var chart = GetChart();
+        var manager = new EngineManager();
+        var bass = chart.FiveFretBass.GetDifficulty(Difficulty.Expert);
+        var anchor = EngineManager.GetUnisonPhrases(bass, chart, false).First();
+        uint tolerance = chart.Resolution / 4 - 1;
+        // Each phrase matches the middle one, but the outer ends are one tick too far apart.
+        uint[] ends = [anchor.TickEnd - tolerance, anchor.TickEnd, anchor.TickEnd + 1];
+        foreach (char slot in order)
+        {
+            var notes = chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Clone();
+            uint end = ends[slot - '0'];
+            notes.Phrases.Clear();
+            notes.Phrases.Add(new Phrase(PhraseType.StarPower, anchor.Time,
+                chart.SyncTrack.TickToTime(end) - anchor.Time, anchor.Tick, end - anchor.Tick));
+            var engine = new YargFiveFretGuitarEngine(notes, chart.SyncTrack, _guitarEngineParams, true);
+            var player = manager.Register(engine, notes, chart, RockMeterPreset.Normal);
+            Assert.That(player.UnisonPhrases, Has.Count.EqualTo(1));
+        }
+
+        var groups = manager.UnisonEvents.Select(e =>
+            e.ParticipantToPhrase.Values.Select(p => p.TickEnd).Order().ToArray()).ToArray();
+        Assert.That(groups, Is.EqualTo(new[] { new[] { ends[0], ends[1] }, new[] { ends[2] } }));
+    }
+
+    [Test]
+    public void LateRegistrationPreservesUnisonHits()
+    {
+        var manager = new EngineManager();
+        var chart = GetChart();
+        var guitar = CreateEngine(_guitarEngineParams, true, false);
+        var first = manager.Register(guitar.Engine, guitar.Notes, chart, RockMeterPreset.Normal);
+        var phrase = first.UnisonPhrases.First();
+        manager.OnStarPowerPhraseHit(first, phrase.Time);
+
+        var bass = CreateEngine(_bassEngineParams, true, true);
+        var second = manager.Register(bass.Engine, bass.Notes, chart, RockMeterPreset.Normal);
+        var unison = manager.UnisonEvents.Single(e => e.ParticipantToPhrase.ContainsValue(phrase));
+        Assert.That(unison.SuccessCount, Is.EqualTo(1));
+        manager.OnStarPowerPhraseHit(second, unison.ParticipantToPhrase[second.EngineId].Time);
+        Assert.That(unison.EveryoneSucceeded, Is.True);
     }
 
     [Test]

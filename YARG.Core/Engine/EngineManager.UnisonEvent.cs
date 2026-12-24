@@ -81,7 +81,16 @@ namespace YARG.Core.Engine
 
         private readonly List<UnisonEvent> _unisonEvents = new();
 
-        public IReadOnlyList<UnisonEvent> UnisonEvents => _unisonEvents.AsReadOnly();
+        private bool _unisonsDirty;
+
+        public IReadOnlyList<UnisonEvent> UnisonEvents
+        {
+            get
+            {
+                EnsureUnisonEvents();
+                return _unisonEvents.AsReadOnly();
+            }
+        }
 
         public struct StarPowerSection : IEquatable<StarPowerSection>
         {
@@ -157,41 +166,75 @@ namespace YARG.Core.Engine
             {
                 return;
             }
-            bool noEvents = _unisonEvents.Count == 0;
-            foreach (var phrase in engineContainer.UnisonPhrases)
-            {
-                var tolerance = (chart.Resolution / 4) - 1; // 16th note minus one tick
-                if (!noEvents) // No reason for the first player to be added to loop at all.
-                {
-                    bool found = false;
-                    foreach (var ev in _unisonEvents)
-                    {
-                        // If a phrase is within the tolerance of the event's start and end tick...
-                        if (!TickWithinTolerance(phrase.Tick, ev.Tick, tolerance) ||
-                            !TickWithinTolerance(phrase.TickEnd, ev.TickEnd, tolerance))
-                        {
-                            continue;
-                        }
-
-                        // Add it to the event.
-                        ev.AddPlayer(engineContainer, phrase);
-                        found = true;
-                        break;
-                    }
-
-                    if (found)
-                    {
-                        continue;
-                    }
-                }
-
-                // No matching event has been found, so create a new one.
-                var unisonEvent = new UnisonEvent(phrase.Time, phrase.TimeEnd, phrase.Tick, phrase.TickEnd);
-                _unisonEvents.Add(unisonEvent);
-                unisonEvent.AddPlayer(engineContainer, phrase);
-            }
-            // Subscribe the container to OnStarPowerPhraseHit so bonuses can be awarded as appropriate
             engineContainer.SubscribeToStarPowerPhraseHit();
+
+            // Joining during play must not discard hits or reopen decided events.
+            if (_unisonEvents.Exists(e => e.Decided || e.SuccessCount != 0))
+            {
+                foreach (var phrase in engineContainer.UnisonPhrases)
+                {
+                    AddUnisonPhrase(engineContainer, phrase, chart.Resolution / 4 - 1, 0);
+                }
+                return;
+            }
+
+            _unisonsDirty = true;
+        }
+
+        private void EnsureUnisonEvents()
+        {
+            if (!_unisonsDirty)
+            {
+                return;
+            }
+
+            // Tolerance isn't transitive. Anchor each group to the earliest phrase
+            // (shortest first for equal starts), independent of registration order.
+            var phrases = new List<(EngineContainer Player, UnisonPhrase Phrase)>();
+            foreach (var player in _allEngines)
+            {
+                foreach (var phrase in player.UnisonPhrases)
+                {
+                    phrases.Add((player, phrase));
+                }
+            }
+            phrases.Sort((a, b) =>
+            {
+                int start = a.Phrase.Tick.CompareTo(b.Phrase.Tick);
+                return start != 0 ? start : a.Phrase.TickEnd.CompareTo(b.Phrase.TickEnd);
+            });
+
+            _unisonEvents.Clear();
+            uint tolerance = _chart!.Resolution / 4 - 1;
+            int first = 0;
+            foreach (var (player, phrase) in phrases)
+            {
+                while (first < _unisonEvents.Count && phrase.Tick - _unisonEvents[first].Tick > tolerance)
+                {
+                    first++;
+                }
+                AddUnisonPhrase(player, phrase, tolerance, first);
+            }
+            _unisonsDirty = false;
+        }
+
+        private void AddUnisonPhrase(EngineContainer player, UnisonPhrase phrase, uint tolerance, int first)
+        {
+            for (int i = first; i < _unisonEvents.Count; i++)
+            {
+                var ev = _unisonEvents[i];
+                if (TickWithinTolerance(phrase.Tick, ev.Tick, tolerance) &&
+                    TickWithinTolerance(phrase.TickEnd, ev.TickEnd, tolerance) &&
+                    !ev.ParticipantToPhrase.ContainsKey(player.EngineId))
+                {
+                    ev.AddPlayer(player, phrase);
+                    return;
+                }
+            }
+
+            var newEvent = new UnisonEvent(phrase.Time, phrase.TimeEnd, phrase.Tick, phrase.TickEnd);
+            newEvent.AddPlayer(player, phrase);
+            _unisonEvents.Add(newEvent);
         }
 
         private void RemovePlayerFromUnisons(EngineContainer engineContainer)
@@ -330,6 +373,7 @@ namespace YARG.Core.Engine
 
         public void OnStarPowerPhraseHit(EngineContainer container, double time)
         {
+            EnsureUnisonEvents();
             foreach (var unison in _unisonEvents)
             {
                 if (!unison.ParticipantToPhrase.TryGetValue(container.EngineId, out var phrase))
@@ -360,6 +404,7 @@ namespace YARG.Core.Engine
 
         public void AwardUnisonBonuses(double inputTime, Action<EngineContainer, double> updateParticipant)
         {
+            EnsureUnisonEvents();
             while (TryGetNextDueUnison(inputTime, out var dueUnison))
             {
                 DecideUnison(dueUnison, updateParticipant);
