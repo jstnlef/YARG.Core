@@ -308,18 +308,6 @@ namespace YARG.Core.Chart
 
         private NoteFlags GetGeneralFlags(MoonNote moonNote, CurrentPhrases currentPhrases)
         {
-            // In most cases, eligibility for trills simply means not being a chord
-            // Drums needs its own check to make exceptions for kicks
-            static bool DefaultTrillEligibilityCheck(MoonNote moonNote)
-            {
-                return !moonNote.isChord;
-            }
-
-            return GetGeneralFlags(moonNote, currentPhrases, DefaultTrillEligibilityCheck);
-        }
-
-        private NoteFlags GetGeneralFlags(MoonNote moonNote, CurrentPhrases currentPhrases, Func<MoonNote,bool> isEligibleForTrill)
-        {
             var flags = NoteFlags.None;
 
             var previous = moonNote.PreviousSeperateMoonNote;
