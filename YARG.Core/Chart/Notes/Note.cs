@@ -167,7 +167,9 @@ namespace YARG.Core.Chart
             }
 
             note.Parent = (TNote) this;
-            MutableChildNotes.Add(note);
+            // Most instrument chords have just one child. Vocal phrases use their own add path.
+            _childNotes ??= new(1);
+            _childNotes.Add(note);
         }
 
         // Chart transformations manage instrument-specific masks and links separately.
@@ -368,6 +370,11 @@ namespace YARG.Core.Chart
         public TNote Clone()
         {
             var newNote = CloneWithoutChildNotes();
+            if (ChildNotes.Count > 0)
+            {
+                newNote._childNotes = new(ChildNotes.Count);
+            }
+
             foreach (var child in ChildNotes)
             {
                 newNote.AddChildNote(child.Clone());
