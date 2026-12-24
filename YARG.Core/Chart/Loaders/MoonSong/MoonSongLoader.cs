@@ -197,8 +197,16 @@ namespace YARG.Core.Chart
                     if (moonPhrase.tick > moonNote.tick)
                         break;
 
-                    currentPhrases[moonPhrase.type] = moonPhrase;
                     moonPhraseIndex++;
+
+                    // Match ValidateGuitarPhrase so a rejected fill cannot exclude playable notes from scoring totals.
+                    if (typeof(TNote) == typeof(GuitarNote) && moonPhrase.type == MoonPhrase.Type.BigRockEnding &&
+                        !IsWithinCoda(moonPhrase.tick, moonPhrase.tick + moonPhrase.length))
+                    {
+                        continue;
+                    }
+
+                    currentPhrases[moonPhrase.type] = moonPhrase;
                 }
 
                 // Send through text events, if requested

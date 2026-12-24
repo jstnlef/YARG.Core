@@ -188,7 +188,7 @@ namespace YARG.Core.Chart
             if (phrase.Type == PhraseType.BigRockEnding)
             {
                 // BRE Phrases aren't allowed outside a coda event
-                if (!IsWithinCoda(phrase))
+                if (!IsWithinCoda(phrase.Tick, phrase.TickEnd))
                 {
                     return null;
                 }
@@ -206,11 +206,11 @@ namespace YARG.Core.Chart
             return phrase;
         }
 
-        private bool IsWithinCoda(Phrase phrase)
+        private bool IsWithinCoda(uint startTick, uint endTick)
         {
             foreach ((uint start, uint end) in _codaTicks)
             {
-                if (phrase.Tick >= start && phrase.TickEnd <= end)
+                if (startTick >= start && endTick <= end)
                 {
                     return true;
                 }
