@@ -108,6 +108,7 @@ namespace MoonscraperChartEditor.Song.IO
             public Dictionary<PhaseShiftSysEx.PhraseCode, EventProcessFn> sysexProcessMap;
 
             public List<EventProcessFn> forcingProcessList;
+            public int[]? guitarForcingIndices;
             public List<EventProcessFn> sysexProcessList;
             public IReadOnlyList<EventProcessFn> postProcessList;
 
@@ -906,11 +907,23 @@ namespace MoonscraperChartEditor.Song.IO
             if (gameMode is MoonChart.GameMode.Drums)
                 return;
 
-            MoonObjectHelper.GetRange(chart.notes, startTick, endTick, out int index, out int length);
-
-            for (int i = index; i < index + length; ++i)
+            // Markers usually advance in tick order. Keep the start so overlapping markers
+            // can still affect the same notes, and seek again if a marker goes backwards.
+            eventProcessParams.guitarForcingIndices ??= new int[EnumExtensions<MoonSong.Difficulty>.Count];
+            ref int index = ref eventProcessParams.guitarForcingIndices[(int) difficulty];
+            var notes = chart.notes;
+            if (index > 0 && notes[index - 1].tick >= startTick)
             {
-                var note = chart.notes[i];
+                index = MoonObjectHelper.FirstAtOrAfter(notes, startTick);
+            }
+            while (index < notes.Count && notes[index].tick < startTick)
+            {
+                index++;
+            }
+
+            for (int i = index; i < notes.Count && notes[i].tick <= endTick; ++i)
+            {
+                var note = notes[i];
 
                 // Tap marking overrides all other forcing
                 if ((note.flags & MoonNote.Flags.Tap) != 0)

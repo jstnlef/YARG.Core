@@ -522,6 +522,29 @@ public class MidReaderProcessListsTests
     }
 
     [Test]
+    public void GuitarForcingMarkers_RevisitEarlierChordAfterLaterSysExMarker()
+    {
+        var green = MidIOHelper.GUITAR_DIFF_START_LOOKUP[Difficulty.Expert];
+        var forcedStrum = green + 6;
+        // SysEx is applied before regular forcing markers, even when it starts later.
+        var midi = MakeMidi(MakeTrack(MidIOHelper.GUITAR_TRACK,
+            Note(10, 20, forcedStrum),
+            Note(10, 15, green),
+            Note(10, 15, green + 1),
+            Note(20, 25, green),
+            PhaseShiftTap(30, start: true),
+            PhaseShiftTap(40, start: false)));
+
+        var song = MidReader.ReadMidi(midi);
+        var notes = song.GetChart(MoonInstrument.Guitar, Difficulty.Expert).notes;
+
+        Assert.That(notes, Has.Count.EqualTo(3));
+        AssertHasFlag(notes[0], Flags.Forced_Strum);
+        AssertHasFlag(notes[1], Flags.Forced_Strum);
+        AssertDoesNotHaveFlag(notes[2], Flags.Forced_Strum);
+    }
+
+    [Test]
     public void GuitarForcingMarkers_ResolveOverlappingHopoAndStrumByPriority()
     {
         var green = MidIOHelper.GUITAR_DIFF_START_LOOKUP[Difficulty.Expert];

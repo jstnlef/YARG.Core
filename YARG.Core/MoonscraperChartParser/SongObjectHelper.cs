@@ -572,7 +572,7 @@ namespace MoonscraperChartEditor.Song
             length = end - start;
         }
 
-        private static int FirstAtOrAfter<T>(List<T> list, uint tick) where T : MoonObject
+        internal static int FirstAtOrAfter<T>(List<T> list, uint tick) where T : MoonObject
         {
             int low = 0;
             int high = list.Count;
