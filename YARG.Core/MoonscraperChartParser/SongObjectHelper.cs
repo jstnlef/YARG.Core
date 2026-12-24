@@ -542,79 +542,54 @@ namespace MoonscraperChartEditor.Song
             return false;
         }
 
-
-        public static T[] GetRangeCopy<T>(T[] list, uint minPos, uint maxPos) where T : MoonObject
-        {
-            GetRange(list, minPos, maxPos, out int index, out int length);
-
-            var rangedList = new T[length];
-            System.Array.Copy(list, index, rangedList, 0, rangedList.Length);
-
-            return rangedList;
-        }
-
         /// <summary>
-        /// Gets a collection of items between a minimum and maximum tick position range.
+        /// Finds all objects in an inclusive tick range in a sorted list.
+        /// Empty ranges return zero for both index and length.
         /// </summary>
-        /// <typeparam name="T">Only objects that extend from the SongObject class.</typeparam>
-        /// <param name="list">The list to search through.</param>
-        /// <param name="minPos">The minimum range (inclusive).</param>
-        /// <param name="maxPos">The maximum range (inclusive).</param>
-        /// <returns>Returns all the objects found between the minimum and maximum tick positions specified.</returns>
-        public static void GetRange<T>(IList<T> list, uint minPos, uint maxPos, out int index, out int length) where T : MoonObject
+        public static void GetRange<T>(List<T> list, uint minPos, uint maxPos, out int index, out int length) where T : MoonObject
         {
             index = 0;
             length = 0;
-
-            if (minPos > maxPos || list.Count < 1)
-                return;
-
-            int minArrayPos = FindClosestPosition(minPos, list);
-            int maxArrayPos = FindClosestPosition(maxPos, list);
-
-            if (minArrayPos == NOTFOUND || maxArrayPos == NOTFOUND)
-                return;
-            else
+            if (minPos > maxPos)
             {
-                // Find position may return an object located at a lower position than the minimum position
-                while (minArrayPos < list.Count && list[minArrayPos].tick < minPos)
-                {
-                    ++minArrayPos;
-                }
-
-                if (minArrayPos > list.Count - 1)
-                    return;
-
-                // Iterate to the very first object at a greater position, as there may be multiple objects located at the same position
-                while (minArrayPos - 1 >= 0 && list[minArrayPos - 1].tick >= minPos)
-                {
-                    --minArrayPos;
-                }
-
-                // Find position may return an object locationed at a greater position than the maximum position
-                while (maxArrayPos >= 0 && list[maxArrayPos].tick > maxPos)
-                {
-                    --maxArrayPos;
-                }
-
-                if (maxArrayPos < 0)
-                    return;
-
-                // Iterate to the very last object at a lesser position, as there may be multiple objects located at the same position
-                while (maxArrayPos + 1 < list.Count && list[maxArrayPos + 1].tick <= maxPos)
-                {
-                    ++maxArrayPos;
-                }
-
-                if (minArrayPos > maxArrayPos)
-                    return;
-
-                index = minArrayPos;
-                length = maxArrayPos - minArrayPos + 1;
-
-                if (list[minArrayPos].tick < minPos || list[maxArrayPos].tick > maxPos)
-                    length = 0;
+                return;
             }
+
+            int start = FirstAtOrAfter(list, minPos);
+            if (start == list.Count || list[start].tick > maxPos)
+            {
+                return;
+            }
+
+            index = start;
+            // MIDI markers usually cover just one note or chord.
+            int end = start + 1;
+            while (end < list.Count && list[end].tick <= maxPos)
+            {
+                end++;
+            }
+
+            length = end - start;
+        }
+
+        private static int FirstAtOrAfter<T>(List<T> list, uint tick) where T : MoonObject
+        {
+            int low = 0;
+            int high = list.Count;
+            while (low < high)
+            {
+                int mid = low + (high - low) / 2;
+                if (list[mid].tick < tick)
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            return low;
         }
 
         public static void sort<T>(T[] songObjects) where T : MoonObject
