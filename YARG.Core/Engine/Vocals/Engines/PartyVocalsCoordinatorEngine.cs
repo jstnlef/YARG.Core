@@ -153,6 +153,9 @@ namespace YARG.Core.Engine.Vocals.Engines
         // isn't re-offered after it's resolved. Cleared on Reset (rewind/practice).
         private readonly HashSet<VocalNote> _resolvedPercussion = new();
 
+        private readonly double[] _botUpdateTimes;
+        private int _nextBotUpdate;
+
         public PartyVocalsCoordinatorEngine(
             InstrumentDifficulty<VocalNote> noteTrack,
             IReadOnlyList<VocalsPart> allParts,
@@ -165,6 +168,14 @@ namespace YARG.Core.Engine.Vocals.Engines
             : base(noteTrack, syncTrack, engineParameters, isBot)
         {
             SchedulePhraseEnds = useSharedDirectCredit;
+            // Merged phrases can hide children from other harmony parts. Sample each
+            // sung note through its end, and hit percussion before any later SP expiry.
+            _botUpdateTimes = isBot
+                ? allParts.SelectMany(part => part.NotePhrases)
+                    .SelectMany(phrase => phrase.PhraseParentNote.ChildNotes)
+                    .Select(note => note.IsPercussion ? note.Time : note.TotalTimeEnd)
+                    .Distinct().OrderBy(time => time).ToArray()
+                : Array.Empty<double>();
             int partCount = allParts.Count;
 
             _micCount = micCount;
@@ -276,6 +287,7 @@ namespace YARG.Core.Engine.Vocals.Engines
         {
             // Drop the local percussion ledger so notes are hittable again after a
             // rewind/practice seek (mirrors how WasHit/WasMissed clear on note reset).
+            _nextBotUpdate = 0;
             _resolvedPercussion.Clear();
 
             // Reset every sub-engine so practice/rewind starts fresh — without this,
@@ -574,6 +586,21 @@ namespace YARG.Core.Engine.Vocals.Engines
         protected override void CheckForNoteHit()
         {
             // No-op: sub-engines handle their own hit detection.
+        }
+
+        protected override void GenerateQueuedUpdates(double nextTime)
+        {
+            base.GenerateQueuedUpdates(nextTime);
+            if (!IsBot || NoteIndex >= Notes.Count)
+                return;
+
+            // The engine asks again after each queued update. Advance only past
+            // events already processed, since another update may run first.
+            while (_nextBotUpdate < _botUpdateTimes.Length && _botUpdateTimes[_nextBotUpdate] <= CurrentTime)
+                _nextBotUpdate++;
+
+            if (_nextBotUpdate < _botUpdateTimes.Length && _botUpdateTimes[_nextBotUpdate] < nextTime)
+                QueueUpdateTime(_botUpdateTimes[_nextBotUpdate], "Vocal bot event");
         }
 
         protected override void UpdateBot(double songTime)

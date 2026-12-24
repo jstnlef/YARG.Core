@@ -1507,6 +1507,61 @@ public sealed class PartyVocalsCoordinatorEngineTests
         Assert.IsFalse(engine.PartInCurrentPhrase(99), "Out-of-range index → false");
     }
 
+    [TestCase(30)]
+    [TestCase(60)]
+    [TestCase(120)]
+    [TestCase(144)]
+    public void BotSchedulesPercussionAtChartTime(int fps)
+    {
+        var part = CreateVocalsPart();
+        // The next frame can fall after Star Power expires.
+        var phrase = new VocalNote(NoteFlags.None, true, 0, 1, 0, 960);
+        var tap = new VocalNote(-1, 0, VocalNoteType.Percussion, 481 / 960d, 0, 481, 0);
+        phrase.AddChildNote(tap);
+        part.NotePhrases.Add(new VocalsPhrase(0, 1, 0, 960, phrase, new()));
+        var engine = new PartyVocalsCoordinatorEngine(part.CloneAsInstrumentDifficulty(),
+            new[] { part }, CreateSyncTrack(), EngineParams, isBot: true, micCount: 1,
+            useSharedDirectCredit: true);
+        var hits = new List<double>();
+        engine.OnNoteHit += (_, note) => { if (note.IsPercussion) hits.Add(engine.CurrentTime); };
+
+        for (int pass = 0; pass < 2; pass++)
+        {
+            if (pass == 1)
+                engine.Reset();
+            for (int i = 0; i <= fps * 2; i++)
+                engine.Update((double) i / fps);
+        }
+
+        Assert.That(hits, Is.EqualTo(new[] { tap.Time, tap.Time }));
+    }
+
+    [TestCase(30)]
+    [TestCase(60)]
+    [TestCase(120)]
+    [TestCase(144)]
+    public void BotSchedulesShortHarmonyNoteHiddenByMergedPhrase(int fps)
+    {
+        var parts = new[] { CreateVocalsPart(true), CreateVocalsPart(true) };
+        // Both parts share phrase bounds. Only the second has a lyric, between updates.
+        for (int i = 0; i < parts.Length; i++)
+        {
+            var parent = new VocalNote(NoteFlags.None, false, 0, 1, 0, 960);
+            if (i == 1)
+                parent.AddChildNote(new VocalNote(60, 1, VocalNoteType.Lyric, 481 / 960d, 4 / 960d, 481, 4));
+            parts[i].NotePhrases.Add(new VocalsPhrase(0, 1, 0, 960, parent, new()));
+        }
+        var merged = PartyVocalsCoordinatorEngine.BuildMergedTrack(parts, parts[0].CloneAsInstrumentDifficulty());
+        var engine = new PartyVocalsCoordinatorEngine(merged, parts, CreateSyncTrack(), EngineParams,
+            isBot: true, micCount: 2, useSharedDirectCredit: true);
+
+        for (int i = 0; i <= fps * 2; i++)
+            engine.Update((double) i / fps);
+
+        Assert.That(engine.EngineStats.NotesHit, Is.EqualTo(1));
+        Assert.That(engine.EngineStats.TotalScore, Is.EqualTo(1000));
+    }
+
     [Test]
     public void Bot_HitsPercussionNote()
     {
