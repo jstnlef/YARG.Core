@@ -219,27 +219,51 @@ namespace YARG.Core.Chart
         }
 
         /// <summary>
-        /// Searches for the first event that occurs before (or at) the given time.
+        /// Finds the first event at the given time, or the last earlier event if there is no exact match.
         /// </summary>
         /// <seealso cref="Extensions.CollectionExtensions.LowerBound"/>
         public static int LowerBound<TEvent>(this List<TEvent> events, double time)
             where TEvent : ChartEvent
         {
-            return events.LowerBound(time, EventComparer<TEvent>.CompareTime, before: true);
+            return LowerBound(events, new TimeSearch(time));
         }
 
         /// <summary>
-        /// Searches for the first event that occurs before (or at) the given tick.
+        /// Finds the first event at the given tick, or the last earlier event if there is no exact match.
         /// </summary>
         /// <seealso cref="Extensions.CollectionExtensions.LowerBound"/>
         public static int LowerBound<TEvent>(this List<TEvent> events, uint tick)
             where TEvent : ChartEvent
         {
-            return events.LowerBound(tick, EventComparer<TEvent>.CompareTick, before: true);
+            return LowerBound(events, new TickSearch(tick));
+        }
+
+        // Chart loading calls TickToTime for every note. Keep list access concrete and
+        // use struct keys so the runtime can inline comparisons without a delegate per step.
+        private static int LowerBound<TEvent, TKey>(List<TEvent> events, TKey key)
+            where TEvent : ChartEvent
+            where TKey : struct, IEventSearch
+        {
+            int low = 0;
+            int high = events.Count;
+            while (low < high)
+            {
+                int mid = low + (high - low) / 2;
+                if (key.IsBefore(events[mid]))
+                {
+                    low = mid + 1;
+                }
+                else
+                {
+                    high = mid;
+                }
+            }
+
+            return low < events.Count && key.Matches(events[low]) ? low : low - 1;
         }
 
         /// <summary>
-        /// Searches for the first event that occurs before (or at) the given time.
+        /// Finds the first event at the given time, or the last earlier event if there is no exact match.
         /// </summary>
         /// <seealso cref="Extensions.CollectionExtensions.LowerBoundElement"/>
         public static bool LowerBoundElement<TEvent>(
@@ -247,11 +271,13 @@ namespace YARG.Core.Chart
         )
             where TEvent : ChartEvent
         {
-            return events.LowerBoundElement(time, EventComparer<TEvent>.CompareTime, before: true, out value);
+            int index = events.LowerBound(time);
+            value = index < 0 ? null : events[index];
+            return index >= 0;
         }
 
         /// <summary>
-        /// Searches for the first event that occurs before (or at) the given tick.
+        /// Finds the first event at the given tick, or the last earlier event if there is no exact match.
         /// </summary>
         /// <seealso cref="Extensions.CollectionExtensions.LowerBoundElement"/>
         public static bool LowerBoundElement<TEvent>(
@@ -259,27 +285,31 @@ namespace YARG.Core.Chart
         )
             where TEvent : ChartEvent
         {
-            return events.LowerBoundElement(tick, EventComparer<TEvent>.CompareTick, before: true, out value);
+            int index = events.LowerBound(tick);
+            value = index < 0 ? null : events[index];
+            return index >= 0;
         }
 
         /// <summary>
-        /// Searches for the first event that occurs before (or at) the given time.
+        /// Finds the first event at the given time, or the last earlier event if there is no exact match.
         /// </summary>
         /// <seealso cref="Extensions.CollectionExtensions.LowerBoundElement"/>
         public static TEvent? LowerBoundElement<TEvent>(this List<TEvent> events, double time)
             where TEvent : ChartEvent
         {
-            return events.LowerBoundElement(time, EventComparer<TEvent>.CompareTime, before: true);
+            events.LowerBoundElement(time, out var value);
+            return value;
         }
 
         /// <summary>
-        /// Searches for the first event that occurs before (or at) the given tick.
+        /// Finds the first event at the given tick, or the last earlier event if there is no exact match.
         /// </summary>
         /// <seealso cref="Extensions.CollectionExtensions.LowerBoundElement"/>
         public static TEvent? LowerBoundElement<TEvent>(this List<TEvent> events, uint tick)
             where TEvent : ChartEvent
         {
-            return events.LowerBoundElement(tick, EventComparer<TEvent>.CompareTick, before: true);
+            events.LowerBoundElement(tick, out var value);
+            return value;
         }
 
         /// <summary>
@@ -428,6 +458,33 @@ namespace YARG.Core.Chart
             where TEvent : ChartEvent
         {
             events.OrderedInsertFromFront(item, EventComparer<TEvent>.CompareEvent);
+        }
+
+        private interface IEventSearch
+        {
+            bool IsBefore(ChartEvent ev);
+            bool Matches(ChartEvent ev);
+        }
+
+        private readonly struct TickSearch : IEventSearch
+        {
+            private readonly uint _tick;
+
+            public TickSearch(uint tick) => _tick = tick;
+
+            public bool IsBefore(ChartEvent ev) => ev.Tick < _tick;
+            public bool Matches(ChartEvent ev) => ev.Tick == _tick;
+        }
+
+        private readonly struct TimeSearch : IEventSearch
+        {
+            private readonly double _time;
+
+            public TimeSearch(double time) => _time = time;
+
+            // Preserve the original comparison's ordering of NaN.
+            public bool IsBefore(ChartEvent ev) => ev.Time.CompareTo(_time) < 0;
+            public bool Matches(ChartEvent ev) => ev.Time.Equals(_time);
         }
 
         private static class EventComparer<TEvent>

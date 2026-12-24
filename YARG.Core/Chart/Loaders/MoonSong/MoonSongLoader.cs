@@ -274,7 +274,7 @@ namespace YARG.Core.Chart
                 }
 
                 double time = _moonSong.TickToTime(moonPhrase.tick);
-                var newPhrase = new Phrase(phraseType.Value, time, GetLengthInTime(moonPhrase), moonPhrase.tick, moonPhrase.length,
+                var newPhrase = new Phrase(phraseType.Value, time, GetLengthInTime(time, moonPhrase.tick, moonPhrase.length), moonPhrase.tick, moonPhrase.length,
                     moonPhrase.ConvertedFromDrumFill);
 
                 if (validatePhrase == null)
@@ -433,25 +433,7 @@ namespace YARG.Core.Chart
 
         private double GetLengthInTime(double startTime, uint tick, uint tickLength)
         {
-            return _moonSong.TickToTime(tick + tickLength) - startTime;
-        }
-
-        private double GetLengthInTime(MoonNote note)
-        {
-            double time = _moonSong.TickToTime(note.tick);
-            return GetLengthInTime(time, note.tick, note.length);
-        }
-
-        private double GetLengthInTime(MoonPhrase phrase)
-        {
-            double time = _moonSong.TickToTime(phrase.tick);
-            return GetLengthInTime(time, phrase.tick, phrase.length);
-        }
-
-        private double GetLengthInTime(MoonAnimation animation)
-        {
-            double time = _moonSong.TickToTime(animation.tick);
-            return GetLengthInTime(time, animation.tick, animation.length);
+            return tickLength == 0 ? 0 : _moonSong.TickToTime(tick + tickLength) - startTime;
         }
 
         private double FindCodaTime()

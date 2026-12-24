@@ -1030,7 +1030,7 @@ namespace YARG.Core.Chart
             float pitch = GetVocalNotePitch(moonNote, lyricFlags);
             bool isCensorable = moonNote.flags.HasFlag(MoonNote.Flags.Vocals_Censorship);
             double time = _moonSong.TickToTime(moonNote.tick);
-            return new VocalNote(pitch, harmonyPart, vocalType, time, GetLengthInTime(moonNote), moonNote.tick, moonNote.length, isCensorable);
+            return new VocalNote(pitch, harmonyPart, vocalType, time, GetLengthInTime(time, moonNote.tick, moonNote.length), moonNote.tick, moonNote.length, isCensorable);
         }
 
         private float GetVocalNotePitch(MoonNote moonNote, LyricSymbolFlags lyricFlags)

@@ -184,6 +184,27 @@ public class SyncTrackTests
     }
 
     [Test]
+    public void TickToTimeUsesFirstExactOrLastEarlierTempo()
+    {
+        var track = new SyncTrack(RESOLUTION);
+        Assert.That(track.TickToTime(10), Is.Zero);
+
+        // Distinct times make the choice between markers on the same tick observable.
+        track.Tempos.Add(new TempoChange(120, 1, 10));
+        track.Tempos.Add(new TempoChange(90, 2, 20));
+        track.Tempos.Add(new TempoChange(60, 3, 20));
+        track.Tempos.Add(new TempoChange(150, 4, 30));
+
+        foreach (uint tick in new uint[] { 0, 9, 10, 11, 19, 20, 21, 29, 30, 31, uint.MaxValue, 20, 10 })
+        {
+            var tempo = track.Tempos.FirstOrDefault(t => t.Tick == tick)
+                ?? track.Tempos.LastOrDefault(t => t.Tick < tick);
+            double expected = tempo == null ? 0 : track.TickToTime(tick, tempo);
+            Assert.That(track.TickToTime(tick), Is.EqualTo(expected), $"Tick {tick}");
+        }
+    }
+
+    [Test]
     public void TickToTime()
     {
         var positions = new (uint tick, double time)[]

@@ -192,7 +192,7 @@ namespace YARG.Core.Chart
             CameraCutEvent.CameraCutConstraint constraints, List<CameraCutEvent.CameraCutSubject> currentCutSubjects)
         {
             double time = _moonSong.TickToTime(currentEvent.tick);
-            double length = GetLengthInTime(currentEvent);
+            double length = GetLengthInTime(time, currentEvent.tick, currentEvent.length);
             var subject = CameraCutEvent.CameraCutSubject.Random;
 
             if (currentCutSubjects.Count == 1)
@@ -223,7 +223,9 @@ namespace YARG.Core.Chart
             // Sing-along events are not optional, use the text directly
             if (PerformerLookup.TryGetValue(moonEvent.text, out var performer))
             {
-                events.OrderedInsertFromBack(new PerformerEvent(type, performer, _moonSong.TickToTime(moonEvent.tick), GetLengthInTime(moonEvent), moonEvent.tick, moonEvent.length));
+                double time = _moonSong.TickToTime(moonEvent.tick);
+                double length = GetLengthInTime(time, moonEvent.tick, moonEvent.length);
+                events.OrderedInsertFromBack(new PerformerEvent(type, performer, time, length, moonEvent.tick, moonEvent.length));
             }
             else
             {
@@ -311,20 +313,15 @@ namespace YARG.Core.Chart
         {
             if (currentEvent != null && type != null)
             {
+                double time = _moonSong.TickToTime(currentEvent.tick);
                 events.OrderedInsertFromBack(new(type.Value,
-                    _moonSong.TickToTime(currentEvent.tick),
-                    GetLengthInTime(currentEvent),
+                    time,
+                    GetLengthInTime(time, currentEvent.tick, currentEvent.length),
                     currentEvent.tick,
                     currentEvent.length));
             }
 
             currentEvent = null;
-        }
-
-        private double GetLengthInTime(MoonVenue ev)
-        {
-            double time = _moonSong.TickToTime(ev.tick);
-            return GetLengthInTime(time, ev.tick, ev.length);
         }
     }
 }
