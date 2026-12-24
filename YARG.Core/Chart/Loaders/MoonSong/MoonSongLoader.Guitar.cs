@@ -34,7 +34,7 @@ namespace YARG.Core.Chart
             return track;
         }
 
-        private GuitarNote CreateFiveFretGuitarNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases,
+        private GuitarNote CreateFiveFretGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases,
             List<GuitarNote> notes)
         {
             var fret = GetFiveFretGuitarFret(moonNote);
@@ -46,7 +46,7 @@ namespace YARG.Core.Chart
             return new GuitarNote(fret, noteType, guitarFlags, generalFlags, time, GetLengthInTime(time, moonNote.tick, moonNote.length), moonNote.tick, moonNote.length);
         }
 
-        private GuitarNote CreateFiveFretBeginnerNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases,
+        private GuitarNote CreateFiveFretBeginnerNote(MoonNote moonNote, CurrentPhrases currentPhrases,
             List<GuitarNote> notes)
         {
             var fret = FiveFretGuitarFret.Wildcard;
@@ -73,7 +73,7 @@ namespace YARG.Core.Chart
             return new GuitarNote(fret, noteType, guitarFlags, generalFlags, time, timeLength, moonNote.tick, tickLength);
         }
 
-        private GuitarNote CreateSixFretGuitarNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases,
+        private GuitarNote CreateSixFretGuitarNote(MoonNote moonNote, CurrentPhrases currentPhrases,
             List<GuitarNote> notes)
         {
             var fret = GetSixFretGuitarFret(moonNote);

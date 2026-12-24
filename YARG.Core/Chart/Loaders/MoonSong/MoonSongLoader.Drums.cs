@@ -80,14 +80,14 @@ namespace YARG.Core.Chart
             return LoadDifficulty(instrument, difficulty, createNote, HandleTextEvent, finalPassDelegate: DrumsFinalPass);
         }
 
-        private DrumNote CreateFourLaneDrumNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases, List<DrumNote> notes)
+        private DrumNote CreateFourLaneDrumNote(MoonNote moonNote, CurrentPhrases currentPhrases, List<DrumNote> notes)
         {
             var pad = GetFourLaneDrumPad(moonNote);
             var noteType = GetDrumNoteType(moonNote);
 
             var generalFlags = GetGeneralFlags(moonNote, currentPhrases);
 
-            var drumFlags = GetDrumNoteFlags(moonNote, currentPhrases);
+            var drumFlags = GetDrumNoteFlags(moonNote);
 
             double time = _moonSong.TickToTime(moonNote.tick);
 
@@ -96,14 +96,14 @@ namespace YARG.Core.Chart
             return new DrumNote(pad, noteType, drumFlags, generalFlags, time, moonNote.tick, isDoubleKick, GetStem(pad));
         }
 
-        private DrumNote CreateFiveLaneDrumNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases, List<DrumNote> notes)
+        private DrumNote CreateFiveLaneDrumNote(MoonNote moonNote, CurrentPhrases currentPhrases, List<DrumNote> notes)
         {
             var pad = GetFiveLaneDrumPad(moonNote);
             var noteType = GetDrumNoteType(moonNote);
 
             var generalFlags = GetGeneralFlags(moonNote, currentPhrases);
 
-            var drumFlags = GetDrumNoteFlags(moonNote, currentPhrases);
+            var drumFlags = GetDrumNoteFlags(moonNote);
 
             double time = _moonSong.TickToTime(moonNote.tick);
 
@@ -112,7 +112,7 @@ namespace YARG.Core.Chart
             return new DrumNote(pad, noteType, drumFlags, generalFlags, time, moonNote.tick, isDoubleKick, GetStem(pad));
         }
 
-        private DrumNote CreateFourLaneDrumBeginnerNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases, List<DrumNote> notes)
+        private DrumNote CreateFourLaneDrumBeginnerNote(MoonNote moonNote, CurrentPhrases currentPhrases, List<DrumNote> notes)
         {
             const FourLaneDrumPad pad = FourLaneDrumPad.Wildcard;
             const DrumNoteType noteType = DrumNoteType.Neutral;
@@ -126,13 +126,13 @@ namespace YARG.Core.Chart
                 generalFlags |= NoteFlags.Tremolo;
             }
 
-            var drumFlags = GetDrumNoteFlags(moonNote, currentPhrases);
+            var drumFlags = GetDrumNoteFlags(moonNote);
 
             double time = _moonSong.TickToTime(moonNote.tick);
             return new DrumNote(pad, noteType, drumFlags, generalFlags, time, moonNote.tick, false, GetStem(pad));
         }
 
-        private DrumNote CreateFiveLaneDrumBeginnerNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases, List<DrumNote> notes)
+        private DrumNote CreateFiveLaneDrumBeginnerNote(MoonNote moonNote, CurrentPhrases currentPhrases, List<DrumNote> notes)
         {
             const FiveLaneDrumPad pad = FiveLaneDrumPad.Wildcard;
             const DrumNoteType noteType = DrumNoteType.Neutral;
@@ -145,7 +145,7 @@ namespace YARG.Core.Chart
                 generalFlags |= NoteFlags.Tremolo;
             }
 
-            var drumFlags = GetDrumNoteFlags(moonNote, currentPhrases);
+            var drumFlags = GetDrumNoteFlags(moonNote);
 
             double time = _moonSong.TickToTime(moonNote.tick);
             return new DrumNote(pad, noteType, drumFlags, generalFlags, time, moonNote.tick, false, GetStem(pad));
@@ -435,7 +435,7 @@ namespace YARG.Core.Chart
             return noteType;
         }
 
-        private DrumNoteFlags GetDrumNoteFlags(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases)
+        private DrumNoteFlags GetDrumNoteFlags(MoonNote moonNote)
         {
             // Activation note marking is done within DrumsPlayer
             var flags = DrumNoteFlags.None;

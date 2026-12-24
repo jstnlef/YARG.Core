@@ -26,7 +26,7 @@ namespace YARG.Core.Chart
             return new(instrument, difficulties);
         }
 
-        private ProKeysNote CreateProKeysNote(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases,
+        private ProKeysNote CreateProKeysNote(MoonNote moonNote, CurrentPhrases currentPhrases,
             List<ProKeysNote> notes)
         {
             var key = moonNote.proKeysKey;
@@ -38,11 +38,11 @@ namespace YARG.Core.Chart
                 moonNote.tick, moonNote.length);
         }
 
-        private ProKeysNoteFlags GetProKeysNoteFlags(MoonNote moonNote, Dictionary<MoonPhrase.Type, MoonPhrase> currentPhrases)
+        private ProKeysNoteFlags GetProKeysNoteFlags(MoonNote moonNote, CurrentPhrases currentPhrases)
         {
             var flags = ProKeysNoteFlags.None;
 
-            if (currentPhrases.TryGetValue(MoonPhrase.Type.ProKeys_Glissando, out var glissando) &&
+            if (currentPhrases.Glissando is { } glissando &&
                 IsEventInPhrase(moonNote, glissando, inclusiveEnd: true))
             {
                 // Sustains are not allowed in glissandos, so make sure the note has zero length
