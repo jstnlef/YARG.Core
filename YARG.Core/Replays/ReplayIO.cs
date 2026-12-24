@@ -17,11 +17,29 @@ namespace YARG.Core.Replays
         NotAReplay,
         Corrupted,
         FileNotFound,
+        InvalidEngineVersion,
     }
 
     public struct ReplayReadOptions
     {
         public bool KeepFrameTimes;
+        public bool RequireCurrentVersions;
+        public ReplayReadLimits? Limits;
+
+        /// <summary>For analysis only. Skips color and camera JSON, retaining gameplay presets.</summary>
+        public bool SkipVisualPresets;
+    }
+
+    /// <summary>Optional inclusive budgets. Input count is shared across all players.</summary>
+    public sealed class ReplayReadLimits
+    {
+        public int MaxFileBytes { get; set; } = int.MaxValue;
+        public int MaxHeaderBytes { get; set; } = int.MaxValue;
+        public int MaxStringBytes { get; set; } = int.MaxValue;
+        public int MaxPlayers { get; set; } = int.MaxValue;
+        public int MaxPauses { get; set; } = int.MaxValue;
+        public int MaxPresetsPerType { get; set; } = int.MaxValue;
+        public int MaxInputs { get; set; } = int.MaxValue;
     }
 
     public static class ReplayIO
@@ -49,44 +67,69 @@ namespace YARG.Core.Replays
         /// </remarks>
         public const int ENGINE_VERSION = 10;
 
+        private static FixedArray<byte> ReadHeader(FileStream stream, ReplayReadLimits? limits)
+        {
+            int length = stream.Read<int>(Endianness.Little);
+            if (length < 2 * sizeof(int) || length > (limits?.MaxHeaderBytes ?? int.MaxValue))
+            {
+                throw new InvalidDataException("Invalid replay header length.");
+            }
+            return FixedArray.Read(stream, length);
+        }
+
+        private static (ReplayReadResult Result, ReplayInfo Info) ReadInfo(string path, FileStream stream, ReplayReadOptions options)
+        {
+            var limits = options.Limits;
+            if (stream.Length > (limits?.MaxFileBytes ?? int.MaxValue))
+            {
+                return (ReplayReadResult.Corrupted, null!);
+            }
+            if (!REPLAY_MAGIC_HEADER.Matches(stream))
+            {
+                stream.Position = 0;
+                if (!REPLAY_MAGIC_HEADER_OLD.Matches(stream))
+                {
+                    return (ReplayReadResult.NotAReplay, null!);
+                }
+                return options.RequireCurrentVersions
+                    ? (ReplayReadResult.InvalidVersion, null!)
+                    : ReadInfo_Old(path, stream, limits);
+            }
+
+            var headerHash = HashWrapper.Deserialize(stream);
+            using var header = ReadHeader(stream, limits);
+            if (!headerHash.Equals(HashWrapper.Hash(header.ReadOnlySpan)))
+            {
+                return (ReplayReadResult.Corrupted, null!);
+            }
+
+            var prefix = header.ToValueStream();
+            int version = prefix.Read<int>(Endianness.Little);
+            if (version < REPLAY_VERSIONS.METADATA_MIN || version > REPLAY_VERSIONS.CURRENT ||
+                (options.RequireCurrentVersions && version != REPLAY_VERSIONS.CURRENT))
+            {
+                return (ReplayReadResult.InvalidVersion, null!);
+            }
+            if (options.RequireCurrentVersions && prefix.Read<int>(Endianness.Little) != ENGINE_VERSION)
+            {
+                return (ReplayReadResult.InvalidEngineVersion, null!);
+            }
+
+            var metadata = header.ToValueStream();
+            metadata.MaxStringBytes = limits?.MaxStringBytes ?? int.MaxValue;
+            var info = new ReplayInfo(path, ref metadata, limits);
+            return (version < REPLAY_VERSIONS.DATA_MIN ? ReplayReadResult.MetadataOnly : ReplayReadResult.Valid, info);
+        }
+
         public static (ReplayReadResult Result, ReplayInfo Info, ReplayData Data) TryDeserialize(string path, ReplayReadOptions replayOptions)
         {
             try
             {
                 using var fstream = File.OpenRead(path);
-                if (!REPLAY_MAGIC_HEADER.Matches(fstream))
+                var (result, info) = ReadInfo(path, fstream, replayOptions);
+                if (result != ReplayReadResult.Valid)
                 {
-                    fstream.Position = 0;
-                    // Old replays don't have their actual data deserialized
-                    if (REPLAY_MAGIC_HEADER_OLD.Matches(fstream))
-                    {
-                        var (result, info_old) = ReadInfo_Old(path, fstream);
-                        return (result, info_old, null!);
-                    }
-                    else
-                    {
-                        return (ReplayReadResult.NotAReplay, null!, null!);
-                    }
-                }
-
-                var headerHash = HashWrapper.Deserialize(fstream);
-                int headerLength = fstream.Read<int>(Endianness.Little);
-                using var headerArray = FixedArray.Read(fstream, headerLength);
-                if (!headerHash.Equals(HashWrapper.Hash(headerArray.ReadOnlySpan)))
-                {
-                    return (ReplayReadResult.Corrupted, null!, null!);
-                }
-
-                var info = new ReplayInfo(path, headerArray.ToValueStream());
-                if (info.ReplayVersion < REPLAY_VERSIONS.METADATA_MIN || info.ReplayVersion > REPLAY_VERSIONS.CURRENT)
-                {
-                    return (ReplayReadResult.InvalidVersion, null!, null!);
-                }
-
-                // Ensures a cutoff for only legible data
-                if (info.ReplayVersion < REPLAY_VERSIONS.DATA_MIN)
-                {
-                    return (ReplayReadResult.MetadataOnly, info, null!);
+                    return (result, info, null!);
                 }
 
                 using var data = FixedArray.ReadRemainder(fstream);
@@ -105,42 +148,18 @@ namespace YARG.Core.Replays
             }
         }
 
-        public static (ReplayReadResult Result, ReplayInfo Info) TryReadMetadata(string path)
+        public static (ReplayReadResult Result, ReplayInfo Info) TryReadMetadata(string path) =>
+            TryReadMetadata(path, default);
+
+        public static (ReplayReadResult Result, ReplayInfo Info) TryReadMetadata(string path, ReplayReadOptions options)
         {
             try
             {
                 using var fstream = File.OpenRead(path);
-                if (!REPLAY_MAGIC_HEADER.Matches(fstream))
+                var (result, info) = ReadInfo(path, fstream, options);
+                if (result != ReplayReadResult.Valid)
                 {
-                    fstream.Position = 0;
-                    // Old replays use a different read pattern with fewer checks
-                    if (REPLAY_MAGIC_HEADER_OLD.Matches(fstream))
-                    {
-                        return ReadInfo_Old(path, fstream);
-                    }
-                    else
-                    {
-                        return (ReplayReadResult.NotAReplay, null!);
-                    }
-                }
-
-                var headerHash = HashWrapper.Deserialize(fstream);
-                int headerLength = fstream.Read<int>(Endianness.Little);
-                using var headerArray = FixedArray.Read(fstream, headerLength);
-                if (!headerHash.Equals(HashWrapper.Hash(headerArray.ReadOnlySpan)))
-                {
-                    return (ReplayReadResult.Corrupted, null!);
-                }
-
-                var info = new ReplayInfo(path, headerArray.ToValueStream());
-                if (info.ReplayVersion < REPLAY_VERSIONS.METADATA_MIN || info.ReplayVersion > REPLAY_VERSIONS.CURRENT)
-                {
-                    return (ReplayReadResult.InvalidVersion, null!);
-                }
-
-                if (info.ReplayVersion < REPLAY_VERSIONS.DATA_MIN)
-                {
-                    return (ReplayReadResult.MetadataOnly, info);
+                    return (result, info);
                 }
 
                 // The stream-based hashing function provides better efficiency in this instance
@@ -168,6 +187,15 @@ namespace YARG.Core.Replays
             try
             {
                 using var fstream = File.OpenRead(info.FilePath);
+                if (fstream.Length > (readOptions.Limits?.MaxFileBytes ?? int.MaxValue))
+                {
+                    return (ReplayReadResult.Corrupted, null!);
+                }
+                if (readOptions.RequireCurrentVersions)
+                {
+                    if (info.ReplayVersion != REPLAY_VERSIONS.CURRENT) return (ReplayReadResult.InvalidVersion, null!);
+                    if (info.EngineVersion != ENGINE_VERSION) return (ReplayReadResult.InvalidEngineVersion, null!);
+                }
                 if (!REPLAY_MAGIC_HEADER.Matches(fstream))
                 {
                     fstream.Position = 0;
@@ -199,8 +227,7 @@ namespace YARG.Core.Replays
                 }
 
                 var headerHash = HashWrapper.Deserialize(fstream);
-                int headerLength = fstream.Read<int>(Endianness.Little);
-                using var headerArray = FixedArray.Read(fstream, headerLength);
+                using var headerArray = ReadHeader(fstream, readOptions.Limits);
                 if (!headerHash.Equals(HashWrapper.Hash(headerArray.ReadOnlySpan)))
                 {
                     return (ReplayReadResult.Corrupted, null!);
@@ -271,7 +298,7 @@ namespace YARG.Core.Replays
             }
         }
 
-        private static (ReplayReadResult, ReplayInfo) ReadInfo_Old(string path, FileStream fstream)
+        private static (ReplayReadResult, ReplayInfo) ReadInfo_Old(string path, FileStream fstream, ReplayReadLimits? limits)
         {
             // This value can't be correctly parsed from old data due to version inconsistencies
             // + It originally only came from EngineParameters
@@ -292,6 +319,7 @@ namespace YARG.Core.Replays
             }
 
             var memStream = data.ToValueStream();
+            memStream.MaxStringBytes = limits?.MaxStringBytes ?? int.MaxValue;
             var song = memStream.ReadString();
             var artist = memStream.ReadString();
             var charter = memStream.ReadString();

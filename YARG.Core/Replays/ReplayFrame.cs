@@ -42,6 +42,9 @@ namespace YARG.Core.Replays
         }
 
         public ReplayFrame(ref FixedArrayStream stream, int version)
+            : this(ref stream, version, int.MaxValue) {}
+
+        internal ReplayFrame(ref FixedArrayStream stream, int version, int remainingInputs)
         {
             if (!FRAME_TAG.Matches(ref stream))
             {
@@ -87,7 +90,7 @@ namespace YARG.Core.Replays
                 Profile.InputCalibrationMilliseconds = stream.Read<long>(Endianness.Little);
             }
 
-            int count = stream.Read<int>(Endianness.Little);
+            int count = stream.ReadCount(sizeof(double) + 2 * sizeof(int), remainingInputs);
             Inputs = new GameInput[count];
             for (int i = 0; i < count; i++)
             {

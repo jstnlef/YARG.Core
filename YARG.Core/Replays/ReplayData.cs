@@ -33,12 +33,15 @@ namespace YARG.Core.Replays
 
         public ReplayData(FixedArrayStream stream, int version, ReplayReadOptions readOptions)
         {
-            int _ = stream.Read<int>(Endianness.Little);
-            _colorProfiles = DeserializeDict<ColorProfile>(ref stream);
-            _cameraPresets = DeserializeDict<CameraPreset>(ref stream);
+            var limits = readOptions.Limits;
+            stream.MaxStringBytes = limits?.MaxStringBytes ?? int.MaxValue;
+            int maxPresets = limits?.MaxPresetsPerType ?? int.MaxValue;
+            _ = stream.Read<int>(Endianness.Little);
+            _colorProfiles = DeserializeDict<ColorProfile>(ref stream, maxPresets, readOptions.SkipVisualPresets);
+            _cameraPresets = DeserializeDict<CameraPreset>(ref stream, maxPresets, readOptions.SkipVisualPresets);
             if (version >= 17)
             {
-                _rockMeterPresets = DeserializeDict<RockMeterPreset>(ref stream);
+                _rockMeterPresets = DeserializeDict<RockMeterPreset>(ref stream, maxPresets);
                 NoFail = stream.ReadBoolean();
             }
             else
@@ -47,27 +50,27 @@ namespace YARG.Core.Replays
                 NoFail = false;
             }
 
-            int count = stream.Read<int>(Endianness.Little);
+            int count = stream.ReadCount(4, limits?.MaxPlayers ?? int.MaxValue); // Each frame starts with RPFM.
+            int remainingInputs = limits?.MaxInputs ?? int.MaxValue;
             Frames = new ReplayFrame[count];
-            for (int i = 0; i != count; i++)
+            for (int i = 0; i < count; i++)
             {
-                Frames[i] = new ReplayFrame(ref stream, version);
+                Frames[i] = new ReplayFrame(ref stream, version, remainingInputs);
+                remainingInputs -= Frames[i].InputCount;
             }
 
-            int frameCount = stream.Read<int>(Endianness.Little);
-            var frameTimes = new double[frameCount];
-
-            for (int i = 0; i < frameCount; i++)
-            {
-                frameTimes[i] = stream.Read<double>(Endianness.Little);
-            }
-
+            int frameCount = stream.ReadCount(sizeof(double));
             if (readOptions.KeepFrameTimes)
             {
-                FrameTimes = frameTimes;
+                FrameTimes = new double[frameCount];
+                for (int i = 0; i < frameCount; i++)
+                {
+                    FrameTimes[i] = stream.Read<double>(Endianness.Little);
+                }
             }
             else
             {
+                stream.Position += frameCount * sizeof(double);
                 FrameTimes = Array.Empty<double>();
             }
         }
@@ -137,14 +140,21 @@ namespace YARG.Core.Replays
             }
         }
 
-        private static Dictionary<Guid, T> DeserializeDict<T>(ref FixedArrayStream stream)
+        private static Dictionary<Guid, T> DeserializeDict<T>(ref FixedArrayStream stream, int maximum, bool skip = false)
         {
             var dict = new Dictionary<Guid, T>();
-            int len = stream.Read<int>(Endianness.Little);
+            int len = stream.ReadCount(17, maximum); // GUID and at least one string length byte.
             for (int i = 0; i < len; i++)
             {
                 // Read key
                 var guid = stream.ReadGuid();
+
+                if (skip)
+                {
+                    stream.SkipString();
+                    dict.Add(guid, default!); // Still reject duplicate keys.
+                    continue;
+                }
 
                 // Read preset
                 var json = stream.ReadString();
@@ -152,6 +162,7 @@ namespace YARG.Core.Replays
 
                 dict.Add(guid, preset);
             }
+            if (skip) dict.Clear();
             return dict;
         }
     }

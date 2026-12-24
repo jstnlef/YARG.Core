@@ -1,4 +1,5 @@
 ﻿using System;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Text;
 using YARG.Core.Extensions;
@@ -10,6 +11,18 @@ namespace YARG.Core.IO
         private readonly unsafe byte* _data;
         private readonly        int   _length;
         private                 int   _position;
+
+        internal int MaxStringBytes { readonly get; set; }
+
+        internal int ReadCount(int minimumBytesPerItem, int maximum = int.MaxValue)
+        {
+            int count = Read<int>(Endianness.Little);
+            if (count < 0 || count > maximum || count > (_length - _position) / minimumBytesPerItem)
+            {
+                throw new InvalidDataException("Invalid collection count.");
+            }
+            return count;
+        }
 
         public int Position
         {
@@ -60,7 +73,7 @@ namespace YARG.Core.IO
         {
             unsafe
             {
-                if (_position + sizeof(T) >_length)
+                if (sizeof(T) > _length - _position)
                 {
                     throw new InvalidOperationException();
                 }
@@ -74,7 +87,7 @@ namespace YARG.Core.IO
 
         public unsafe void Read(void* pos, int count)
         {
-            if (count < 0 || _position + count > _length)
+            if (count < 0 || count > _length - _position)
             {
                 throw new ArgumentOutOfRangeException(nameof(count));
             }
@@ -82,9 +95,25 @@ namespace YARG.Core.IO
             _position += count;
         }
 
-        public string ReadString()
+        private int ReadStringLength()
         {
             int length = Read7BitEncodedInt();
+            if (length < 0 || length > MaxStringBytes || length > _length - _position)
+            {
+                throw new InvalidDataException("Invalid string byte length.");
+            }
+            return length;
+        }
+
+        internal void SkipString()
+        {
+            int length = ReadStringLength();
+            _position += length;
+        }
+
+        public string ReadString()
+        {
+            int length = ReadStringLength();
             string str;
             unsafe
             {
@@ -132,7 +161,7 @@ namespace YARG.Core.IO
 
         public FixedArrayStream Slice(int length)
         {
-            if (length < 0 || _position + length > _length)
+            if (length < 0 || length > _length - _position)
             {
                 throw new ArgumentOutOfRangeException(nameof(length));
             }
@@ -141,7 +170,7 @@ namespace YARG.Core.IO
             _position += length;
             unsafe
             {
-                return new FixedArrayStream(_data + slice, length);
+                return new FixedArrayStream(_data + slice, length, MaxStringBytes);
             }
         }
 
@@ -151,12 +180,14 @@ namespace YARG.Core.IO
             {
                 _data = data.Ptr;
             }
+            MaxStringBytes = int.MaxValue;
             _length = data.Length;
             _position = 0;
         }
 
-        private unsafe FixedArrayStream(byte* ptr, int length)
+        private unsafe FixedArrayStream(byte* ptr, int length, int maxStringBytes)
         {
+            MaxStringBytes = maxStringBytes;
             _data = ptr;
             _length = length;
             _position = 0;

@@ -71,6 +71,9 @@ namespace YARG.Core.Replays
         }
 
         public ReplayInfo(string path, ref FixedArrayStream stream)
+            : this(path, ref stream, null) {}
+
+        internal ReplayInfo(string path, ref FixedArrayStream stream, ReplayReadLimits? limits)
         {
             FilePath = path;
 
@@ -92,7 +95,7 @@ namespace YARG.Core.Replays
 
             if (ReplayVersion > 10)
             {
-                int pauseCount = stream.Read<int>(Endianness.Little);
+                int pauseCount = stream.ReadCount(2 * sizeof(double), limits?.MaxPauses ?? int.MaxValue);
                 Pauses = new PauseInfo[pauseCount];
                 for (int i = 0; i < pauseCount; i++)
                 {
@@ -109,7 +112,8 @@ namespace YARG.Core.Replays
                 CensorshipEnabled = stream.ReadBoolean();
             }
 
-            int statCount = stream.Read<int>(Endianness.Little);
+            // Every summary contains at least a mode, name length, score, stars and three counters.
+            int statCount = stream.ReadCount(2 + 4 * sizeof(int) + sizeof(float), limits?.MaxPlayers ?? int.MaxValue);
             Stats = new ReplayStats[statCount];
             for (int i = 0; i < statCount; i++)
             {
