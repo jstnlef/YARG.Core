@@ -45,6 +45,22 @@ public class NoteChildrenTests
     }
 
     [Test]
+    public void RemovingTheLastChildRestoresASingleNote()
+    {
+        var parent = CreateNote(1);
+        var children = parent.ChildNotes;
+        Assert.That(parent.IsChord, Is.False);
+
+        var child = CreateNote(2);
+        parent.AddChildNote(child);
+        Assert.That(parent.IsChord, Is.True);
+
+        parent.RemoveChildNote(child);
+        Assert.That(children.Count, Is.Zero);
+        Assert.That(parent.IsChord, Is.False);
+    }
+
+    [Test]
     public void ChildrenReflectMutationsAndAreIndependentAcrossClones()
     {
         var parent = CreateNote(1);
