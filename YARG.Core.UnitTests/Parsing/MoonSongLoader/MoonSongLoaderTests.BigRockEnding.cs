@@ -27,6 +27,7 @@ namespace YARG.Core.UnitTests.Parsing
         private static MoonSong CreateSongWithBre(params uint[] noteTicks)
         {
             var song = CreateSong();
+            song.events.Add(new MoonText("coda", TICKS(BRE_START_BEAT)));
             var chart = song.GetChart(MoonSong.MoonInstrument.Guitar, MoonSong.Difficulty.Expert);
 
             chart.Add(new MoonPhrase(TICKS(BRE_START_BEAT), TICKS(BRE_LENGTH_BEAT),
@@ -38,6 +39,25 @@ namespace YARG.Core.UnitTests.Parsing
             }
 
             return song;
+        }
+
+        [TestCase(0, true)]
+        [TestCase(10, false)]
+        public void BassNoteInsideCoda_OnlyUsesAcceptedBrePhrase(int earlyTicks, bool accepted)
+        {
+            var song = CreateSong();
+            uint coda = TICKS(BRE_START_BEAT);
+            song.events.Add(new MoonText("coda", coda));
+            var chart = song.GetChart(MoonSong.MoonInstrument.Bass, MoonSong.Difficulty.Expert);
+            chart.Add(new MoonPhrase(coda - (uint) earlyTicks, TICKS(BRE_LENGTH_BEAT),
+                MoonPhrase.Type.BigRockEnding));
+            chart.Add(new MoonNote(coda + 1, (int) MoonNote.GuitarFret.Green));
+
+            var bass = new MoonSongLoader(song, ParseSettings.Default)
+                .LoadGuitarTrack(Instrument.FiveFretBass).GetDifficulty(Difficulty.Expert);
+
+            Assert.That(bass.Phrases.Exists(p => p.Type == PhraseType.BigRockEnding), Is.EqualTo(accepted));
+            Assert.That(bass.Notes[0].IsBigRockEnding, Is.EqualTo(accepted));
         }
 
         [Test]
