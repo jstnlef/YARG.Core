@@ -80,6 +80,13 @@ namespace YARG.Core.Replays
                     throw new InvalidOperationException("Stat creation not implemented.");
             }
 
+            // Inputs already use engine time. Restore the offset for the shared band clock
+            // and replay end time, without shifting individual inputs a second time.
+            if (version >= ReplayIO.INPUT_CALIBRATION_VERSION)
+            {
+                Profile.InputCalibrationMilliseconds = stream.Read<long>(Endianness.Little);
+            }
+
             int count = stream.Read<int>(Endianness.Little);
             Inputs = new GameInput[count];
             for (int i = 0; i < count; i++)
@@ -147,6 +154,7 @@ namespace YARG.Core.Replays
             session?.Recording.Serialize(writer, session.EffectiveSelection);
             Stats.Serialize(writer);
 
+            writer.Write(Profile.InputCalibrationMilliseconds);
             writer.Write(InputCount);
             for (int i = 0; i < InputCount; i++)
             {
