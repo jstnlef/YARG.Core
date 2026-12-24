@@ -307,16 +307,6 @@ namespace YARG.Core.Engine.Vocals.Engines
             }
 
             HasSang = false;
-            var lastSingTick = LastSingTick;
-            LastSingTick = CurrentTick;
-
-            // If the last sing detected was on the same tick (or less), skip it
-            // since we've already handled that tick.
-            if (lastSingTick >= CurrentTick)
-            {
-                return;
-            }
-
             // Find the current phrase
             if (NoteIndex >= Notes.Count)
             {
@@ -324,6 +314,20 @@ namespace YARG.Core.Engine.Vocals.Engines
             }
 
             var phrase = Notes[NoteIndex];
+
+            var lastSingTick = LastSingTick;
+            // The scheduled transition runs one tick past the phrase. Keep that
+            // tick available to the next phrase when the bot carries a lyric.
+            LastSingTick = IsBot && SchedulePhraseEnds
+                ? Math.Min(CurrentTick, phrase.TickEnd)
+                : CurrentTick;
+
+            // If the last sing detected was on the same tick (or less), skip it
+            // since we've already handled that tick.
+            if (lastSingTick >= CurrentTick)
+            {
+                return;
+            }
 
             // Check for singing hits against all parts
             bool hitAnyNote = false;
