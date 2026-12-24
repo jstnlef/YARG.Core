@@ -98,6 +98,8 @@ namespace YARG.Core.Engine.Keys
             // where IsCodaActive is already false.
             if (CodaHasStarted && note.IsBigRockEnding)
             {
+                // A fill chord's stagger window must not carry into the scored finale.
+                ChordStaggerTimer.Disable(CurrentTime, early: true);
                 base.HitNote(note);
                 return;
             }
@@ -156,6 +158,8 @@ namespace YARG.Core.Engine.Keys
             {
                 // Resolve the whole chord, matching GuitarEngine (see DrumsEngine.MissNote).
                 note.SetHitState(true, true);
+                // A fill chord's stagger window must not carry into the scored finale.
+                ChordStaggerTimer.Disable(CurrentTime, early: true);
                 base.HitNote(note);
                 return;
             }

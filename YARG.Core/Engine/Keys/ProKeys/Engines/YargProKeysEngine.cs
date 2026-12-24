@@ -495,6 +495,12 @@ namespace YARG.Core.Engine.Keys.Engines
                 // We have to call HandleCodaFretChange here because KeyHitThisUpdate gets cleared by CheckForNoteHit
                 HandleCodaFretChange(time);
                 CheckForNoteHit();
+
+                // A single glissando press can resolve the entire chord.
+                if (note.WasFullyHitOrMissed())
+                {
+                    break;
+                }
             }
         }
 

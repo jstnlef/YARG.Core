@@ -4,12 +4,76 @@ using YARG.Core.Chart;
 using YARG.Core.Engine;
 using YARG.Core.Engine.Keys;
 using YARG.Core.Engine.Keys.Engines;
+using YARG.Core.Game;
 using YARG.Core.Input;
 
 namespace YARG.Core.UnitTests.Engine;
 
 public class KeysEngineTester : EngineTester
 {
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ProKeysBot_StopsPressingKeysWhenGlissandoChordResolves(bool hasNextNote)
+    {
+        var chord = new ProKeysNote(7, ProKeysNoteFlags.Glissando, NoteFlags.None, 1, 0, 960, 0);
+        chord.AddChildNote(new ProKeysNote(14, ProKeysNoteFlags.Glissando, NoteFlags.None, 1, 0, 960, 0));
+        var notes = new List<ProKeysNote> { chord };
+        if (hasNextNote)
+        {
+            var next = new ProKeysNote(3, ProKeysNoteFlags.None, NoteFlags.None, 2, 0, 1920, 0);
+            chord.NextNote = next;
+            next.PreviousNote = chord;
+            notes.Add(next);
+        }
+
+        var chart = new InstrumentDifficulty<ProKeysNote>(Instrument.ProKeys, Difficulty.Expert, notes, new(), new());
+        var parameters = EnginePreset.Default.ProKeys.Create(StarMultiplierThresholds,
+            SoloBonusStarMultiplierThresholds, isBass: false);
+        var engine = new YargProKeysEngine(chart, CreateSyncTrack(), parameters, isBot: true);
+
+        engine.Update(0);
+        engine.Update(1);
+        engine.Update(2);
+
+        Assert.That(notes.TrueForAll(note => note.WasFullyHit()), Is.True);
+        Assert.That(engine.EngineStats.Overhits, Is.Zero);
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void FiveLaneKeys_FillChordDoesNotExpireFinaleChord(bool isBot)
+    {
+        var fill = CreateNote(FiveFretGuitarFret.Green, NoteFlags.BigRockEnding, 1, 960);
+        fill.AddChildNote(CreateNote(FiveFretGuitarFret.Red, NoteFlags.BigRockEnding, 1, 960));
+        var finale = CreateChord(2, 1920, FiveFretGuitarFret.Yellow, FiveFretGuitarFret.Blue);
+        LinkNotes(fill, finale);
+        var chart = new InstrumentDifficulty<GuitarNote>(Instrument.Keys, Difficulty.Expert,
+            new() { fill, finale }, new() { new Phrase(PhraseType.BigRockEnding, 0.5, 1, 480, 960) }, new());
+        var parameters = EnginePreset.Default.ProKeys.Create(StarMultiplierThresholds,
+            SoloBonusStarMultiplierThresholds, isBass: false);
+        var engine = new YargFiveLaneKeysEngine(chart, CreateSyncTrack(), parameters, isBot);
+
+        engine.Update(0);
+        engine.Update(0.5);
+        if (!isBot)
+        {
+            PressKey(engine, 1, ProKeysAction.GreenKey);
+            PressKey(engine, 1, ProKeysAction.RedKey);
+        }
+        engine.Update(1);
+        engine.Update(1.96);
+        if (!isBot)
+        {
+            PressKey(engine, 2, ProKeysAction.YellowKey);
+            PressKey(engine, 2, ProKeysAction.BlueKey);
+        }
+        engine.Update(2);
+        engine.Update(3);
+
+        Assert.That(finale.WasFullyHit(), Is.True);
+        Assert.That(engine.EngineStats.NotesMissed, Is.Zero);
+    }
+
     [Test]
     public void ReleaseDoesNotHitSingleNoteWhenOptionIsDisabled()
     {
