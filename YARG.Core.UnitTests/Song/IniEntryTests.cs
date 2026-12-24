@@ -9,6 +9,29 @@ namespace YARG.Core.UnitTests.Song;
 
 public class IniEntryTests
 {
+    [Test]
+    public void ChartOnlyScan_MatchesGameHashWithoutAudioOrSongLength()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            var original = CreateIniEntry(root, "test", CreateBasicIni());
+            var path = Path.Combine(root, "test");
+            File.Delete(Path.Combine(path, "song.opus"));
+            File.WriteAllText(Path.Combine(path, "song.ini"), "[song]\nname = NAME\nartist = ARTIST\n");
+            var entry = SongEntry.LoadChartOnly(path);
+            Assert.That(entry.Hash, Is.EqualTo(original.Hash));
+            Assert.That(entry.LoadChart(), Is.Not.Null);
+
+            File.WriteAllText(Path.Combine(path, "notes.chart"), "");
+            Assert.Throws<InvalidDataException>(() => SongEntry.LoadChartOnly(path));
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
     [TestCase("2008-10-07", 2008, 10, 7)]
     [TestCase("2008-10", 2008, 10, 1)]
     public void CreateIniEntry_ParsesReleaseDate(string value, int year, int month, int day)

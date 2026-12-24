@@ -1,5 +1,7 @@
 ﻿using System;
+using System.IO;
 using System.Text;
+using YARG.Core.Song.Cache;
 using Melanchall.DryWetMidi.Core;
 using MoonscraperChartEditor.Song.IO;
 using YARG.Core.Chart;
@@ -10,6 +12,38 @@ namespace YARG.Core.Song
 {
     public abstract partial class SongEntry
     {
+        /// <summary>
+        /// Reads a single unpacked MIDI or .chart song for offline analysis. Uses the game's
+        /// song.ini parsing and chart hash without requiring audio or populating the song cache.
+        /// </summary>
+        public static SongEntry LoadChartOnly(string directory)
+        {
+            var files = new FileCollection(new DirectoryInfo(directory));
+            if (!files.FindFile("song.ini", out var ini))
+                throw new InvalidDataException($"Missing song.ini in {directory}");
+
+            FileInfo? chart = null;
+            ChartFormat format = default;
+            foreach (var candidate in IniSubEntry.CHART_FILE_TYPES)
+            {
+                if (candidate.Format == ChartFormat.UltraStar || !files.FindFile(candidate.Filename, out var file))
+                    continue;
+                if (chart != null)
+                    throw new InvalidDataException($"Multiple charts in {directory}");
+                chart = file;
+                format = candidate.Format;
+            }
+
+            if (chart == null)
+                throw new InvalidDataException($"Missing MIDI or .chart file in {directory}");
+
+            var result = UnpackedIniEntry.ProcessNewEntry(files.Directory, chart, format, ini, "", files,
+                readAudioLength: false);
+            if (!result.HasValue)
+                throw new InvalidDataException($"Cannot scan {directory} ({result.Error})");
+            return result.Value;
+        }
+
         private protected static ScanExpected<long> ParseMidi(FixedArray<byte> file, ref AvailableParts parts, ref DrumsType drumsType)
         {
             var result = ParseMidi(file, ref parts, ref drumsType, out byte sparseCandidates);

@@ -402,7 +402,7 @@ namespace YARG.Core.Song
         /// CacheHandler.ScanUltraStarCharts). This entry's LeadVocals and metadata still come
         /// from <paramref name="chartInfo"/>, but HarmonyVocals comes from the duet.</param>
         public static ScanExpected<UnpackedIniEntry> ProcessNewEntry(string directory, FileInfo chartInfo, ChartFormat format, FileInfo? iniFile, string defaultPlaylist, FileCollection collection,
-            UltraStarChartFile? ultraStarChart = null, UltraStarChartFile? duetChart = null)
+            UltraStarChartFile? ultraStarChart = null, UltraStarChartFile? duetChart = null, bool readAudioLength = true)
         {
             IniModifierCollection iniModifiers;
             DateTime? iniLastWrite = default;
@@ -431,7 +431,7 @@ namespace YARG.Core.Song
             using var ownedFile = ultraStarChart == null ? FixedArray.LoadFile(chartInfo.FullName) : null;
             var file = ultraStarChart?.Data ?? ownedFile!;
 
-            var result = ScanChart(entry, file, iniModifiers, collection, ultraStarChart?.Header, duetChart);
+            var result = ScanChart(entry, file, iniModifiers, collection, ultraStarChart?.Header, duetChart, readAudioLength);
             return result == ScanResult.Success ? entry : new ScanUnexpected(result);
         }
 
