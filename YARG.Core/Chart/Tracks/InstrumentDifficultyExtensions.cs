@@ -366,7 +366,7 @@ namespace YARG.Core.Chart
                         note.NoteMask = note.NoteMask & ~noteMaskOpen;
                         currentOpen.TickLength = Math.Max(currentOpen.TickLength, currentGreen.TickLength);
                         currentOpen.TimeLength = Math.Max(currentOpen.TimeLength, currentGreen.TimeLength);
-                        currentOpen.ChildNotes.Remove(currentGreen);
+                        currentOpen.RemoveChildNote(currentGreen);
                         if (currentOpen.IsSustain)
                         {
                             lastGreenSustain = currentOpen;
@@ -380,7 +380,7 @@ namespace YARG.Core.Chart
                         note.NoteMask = note.NoteMask & ~noteMaskOpen;
                         currentGreen.TickLength = Math.Max(currentOpen.TickLength, currentGreen.TickLength);
                         currentGreen.TimeLength = Math.Max(currentOpen.TimeLength, currentGreen.TimeLength);
-                        note.ChildNotes.Remove(currentOpen);
+                        note.RemoveChildNote(currentOpen);
                         if (currentGreen.IsSustain)
                         {
                             lastGreenSustain = currentGreen;
@@ -468,7 +468,7 @@ namespace YARG.Core.Chart
                             {
                                 note.NoteMask &= ~child.NoteMask;
                                 note.DisjointMask &= ~child.DisjointMask;
-                                note.ChildNotes.RemoveAt(j);
+                                note.RemoveChildNoteAt(j);
                                 continue;
                             }
 
@@ -524,7 +524,7 @@ namespace YARG.Core.Chart
                             {
                                 note.NoteMask &= ~child.NoteMask;
                                 note.DisjointMask &= ~child.DisjointMask;
-                                note.ChildNotes.RemoveAt(j);
+                                note.RemoveChildNoteAt(j);
                                 continue;
                             }
 

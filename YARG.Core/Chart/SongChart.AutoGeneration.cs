@@ -833,7 +833,7 @@ namespace YARG.Core.Chart
                         if (prev != null) prev.NextNote = next;
                         if (next != null) next.PreviousNote = prev;
 
-                        phrase.PhraseParentNote.ChildNotes.RemoveAt(j);
+                        phrase.PhraseParentNote.RemoveChildNoteAt(j);
                         removedCount++;
                     }
                     ApplyCensoringToLyricEvents(phrase.Lyrics);
