@@ -199,7 +199,7 @@ namespace YARG.Core.Song
         /// has one, so it isn't parsed a second time. UltraStar only.</param>
         /// <param name="duetChart">A duet merged into this entry (see CacheHandler.ScanUltraStarCharts). UltraStar only.</param>
         protected internal static ScanResult ScanChart(IniSubEntry entry, FixedArray<byte> file, IniModifierCollection modifiers, FileCollection? collection = null,
-            UltraStarHeader? header = null, UltraStarChartFile? duetChart = null)
+            UltraStarHeader? header = null, UltraStarChartFile? duetChart = null, bool readAudioLength = true)
         {
             var drums_type = DrumsType.FourOrFive;
             if (modifiers.Extract("five_lane_drums", out bool fiveLaneDrums))
@@ -333,7 +333,7 @@ namespace YARG.Core.Song
                 entry._cover = cover;
             }
 
-            if (entry._metadata.SongLength <= 0)
+            if (readAudioLength && entry._metadata.SongLength <= 0)
             {
                 FillSongLengthFromAudio(entry, collection);
             }
