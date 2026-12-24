@@ -1,6 +1,6 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
 
 namespace YARG.Core.Chart
 {
@@ -62,7 +62,26 @@ namespace YARG.Core.Chart
             }
         }
 
-        protected readonly List<TNote> _childNotes = new();
+        /// <summary>A live read-only view that supports allocation-free foreach, even for single notes.</summary>
+        public readonly struct ChildNoteCollection : IReadOnlyList<TNote>
+        {
+            private static readonly List<TNote> Empty = new();
+            private readonly Note<TNote>? _note;
+
+            internal ChildNoteCollection(Note<TNote> note) => _note = note;
+
+            private List<TNote> Items => _note?._childNotes ?? Empty;
+
+            public int Count => Items.Count;
+            public TNote this[int index] => Items[index];
+            public List<TNote>.Enumerator GetEnumerator() => Items.GetEnumerator();
+
+            IEnumerator<TNote> IEnumerable<TNote>.GetEnumerator() => GetEnumerator();
+            IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+        }
+
+        private List<TNote>? _childNotes;
+        protected List<TNote> MutableChildNotes => _childNotes ??= new();
 
         private NoteFlags _flags;
         public  NoteFlags Flags;
@@ -76,13 +95,13 @@ namespace YARG.Core.Chart
         public uint SustainTicksHeld;
 
         public TNote? Parent { get; private set; }
-        public List<TNote> ChildNotes => _childNotes;
+        public ChildNoteCollection ChildNotes => new(this);
 
         /// <summary>
         /// Returns this note's parent, and if it's null, returns itself instead.
         /// </summary>
         public TNote ParentOrSelf => Parent ?? (TNote) this;
-        public bool  IsChord      => _childNotes.Count > 0;
+        public bool  IsChord      => ChildNotes.Count > 0;
 
         public bool IsParent => Parent == null;
         public bool IsChild  => !IsParent;
@@ -148,7 +167,21 @@ namespace YARG.Core.Chart
             }
 
             note.Parent = (TNote) this;
-            _childNotes.Add(note);
+            MutableChildNotes.Add(note);
+        }
+
+        // Chart transformations manage instrument-specific masks and links separately.
+        internal void RemoveChildNote(TNote note)
+        {
+            _childNotes?.Remove(note);
+        }
+
+        internal void RemoveChildNoteAt(int index)
+        {
+            if (_childNotes == null)
+                throw new ArgumentOutOfRangeException(nameof(index));
+
+            _childNotes.RemoveAt(index);
         }
 
         public void SetHitState(bool hit, bool includeChildren)
@@ -159,7 +192,7 @@ namespace YARG.Core.Chart
                 return;
             }
 
-            foreach (var childNote in _childNotes)
+            foreach (var childNote in ChildNotes)
             {
                 childNote.SetHitState(hit, true);
             }
@@ -173,7 +206,7 @@ namespace YARG.Core.Chart
                 return;
             }
 
-            foreach (var childNote in _childNotes)
+            foreach (var childNote in ChildNotes)
             {
                 childNote.SetMissState(miss, true);
             }
@@ -186,7 +219,7 @@ namespace YARG.Core.Chart
                 return false;
             }
 
-            foreach (var childNote in _childNotes)
+            foreach (var childNote in ChildNotes)
             {
                 if (!childNote.WasFullyHit())
                 {
@@ -204,7 +237,7 @@ namespace YARG.Core.Chart
                 return false;
             }
 
-            foreach (var childNote in _childNotes)
+            foreach (var childNote in ChildNotes)
             {
                 if (!childNote.WasFullyMissed())
                 {
@@ -222,7 +255,7 @@ namespace YARG.Core.Chart
                 return false;
             }
 
-            foreach (var childNote in _childNotes)
+            foreach (var childNote in ChildNotes)
             {
                 if (!childNote.WasFullyHitOrMissed())
                 {
@@ -276,7 +309,7 @@ namespace YARG.Core.Chart
             _originalPreviousNote = null;
             _originalNextNote = null;
 
-            foreach(var childNote in _childNotes)
+            foreach (var childNote in ChildNotes)
             {
                 childNote.ResetNoteState();
             }
@@ -335,7 +368,7 @@ namespace YARG.Core.Chart
         public TNote Clone()
         {
             var newNote = CloneWithoutChildNotes();
-            foreach (var child in _childNotes)
+            foreach (var child in ChildNotes)
             {
                 newNote.AddChildNote(child.Clone());
             }

@@ -1,5 +1,4 @@
 ﻿using System;
-using System.Linq;
 
 namespace YARG.Core.Chart
 {
@@ -84,7 +83,20 @@ namespace YARG.Core.Chart
         /// <summary>
         /// Whether or not this note is a vocal phrase that contains only lyric notes.
         /// </summary>
-        public bool IsLyricPhrase => Type == VocalNoteType.VocalPhrase && ChildNotes.All(e => e.Type == VocalNoteType.Lyric);
+        public bool IsLyricPhrase
+        {
+            get
+            {
+                if (Type != VocalNoteType.VocalPhrase) return false;
+
+                foreach (var child in ChildNotes)
+                {
+                    if (child.Type != VocalNoteType.Lyric) return false;
+                }
+
+                return true;
+            }
+        }
 
         /// <summary>
         /// Whether or not this note is a vocal phrase that contains no notes.
@@ -193,10 +205,10 @@ namespace YARG.Core.Chart
             {
                 if (note.Tick < Tick) return;
 
-                _childNotes.Add(note);
+                MutableChildNotes.Add(note);
 
                 // Sort child notes by tick
-                _childNotes.Sort((note1, note2) =>
+                MutableChildNotes.Sort((note1, note2) =>
                 {
                     if (note1.Tick > note2.Tick) return 1;
                     if (note1.Tick < note2.Tick) return -1;
@@ -211,17 +223,17 @@ namespace YARG.Core.Chart
                 // as the phrase itself. The original <= would silently discard such notes.
                 if (note.Tick < Tick || note.ChildNotes.Count > 0) return;
 
-                _childNotes.Add(note);
+                MutableChildNotes.Add(note);
 
                 // Sort child notes by tick
-                _childNotes.Sort((note1, note2) =>
+                MutableChildNotes.Sort((note1, note2) =>
                 {
                     return note1.Tick.CompareTo(note2.Tick);
                 });
 
                 // Track total length
-                TotalTimeLength = _childNotes[^1].TimeEnd - Time;
-                TotalTickLength = _childNotes[^1].TickEnd - Tick;
+                TotalTimeLength = MutableChildNotes[^1].TimeEnd - Time;
+                TotalTickLength = MutableChildNotes[^1].TickEnd - Tick;
             }
         }
 
@@ -237,7 +249,8 @@ namespace YARG.Core.Chart
 
         public void RemovePercussionChildNotes()
         {
-            _childNotes.RemoveAll(e => e.Type == VocalNoteType.Percussion);
+            if (!IsChord) return;
+            MutableChildNotes.RemoveAll(e => e.Type == VocalNoteType.Percussion);
         }
 
         /// <summary>
