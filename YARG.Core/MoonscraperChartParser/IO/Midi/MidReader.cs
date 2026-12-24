@@ -12,7 +12,7 @@ using YARG.Core.Parsing;
 
 namespace MoonscraperChartEditor.Song.IO
 {
-    using NoteEventQueue = List<(NoteEvent note, long tick)>;
+    using ActiveNotes = Dictionary<int, (NoteEvent note, long tick)>;
     using SysExEventQueue = List<(PhaseShiftSysEx sysex, long tick)>;
 
     internal static partial class MidReader
@@ -416,7 +416,7 @@ namespace MoonscraperChartEditor.Song.IO
 
             YargLogger.LogTrace("Reading venue track");
 
-            var unpairedNoteQueue = new NoteEventQueue();
+            var activeNotes = new ActiveNotes();
 
             long absoluteTime = track.Events[0].DeltaTime;
             // First event is the track name event, which gets skipped
@@ -427,24 +427,8 @@ namespace MoonscraperChartEditor.Song.IO
 
                 if (trackEvent is NoteEvent note)
                 {
-                    if (note.EventType == MidiEventType.NoteOn)
+                    if (TryCompleteNote(activeNotes, note, absoluteTime, out var noteStart, out long startTick))
                     {
-                        // Check for duplicates
-                        if (TryFindMatchingNote(unpairedNoteQueue, note, out _, out _, out _))
-                            YargLogger.LogFormatDebug("Found duplicate note on at tick {0}!", absoluteTime);
-                        else
-                            unpairedNoteQueue.Add((note, absoluteTime));
-                    }
-                    else if (note.EventType == MidiEventType.NoteOff)
-                    {
-                        // Find starting note
-                        if (!TryFindMatchingNote(unpairedNoteQueue, note, out var noteStart, out long startTick, out int startIndex))
-                        {
-                            YargLogger.LogFormatDebug("Found note off with no corresponding note on at tick {0}!", absoluteTime);
-                            continue;
-                        }
-                        unpairedNoteQueue.RemoveAt(startIndex);
-
                         // Turn note into event data
                         if (!MidIOHelper.VENUE_NOTE_LOOKUP.TryGetValue((byte)noteStart.NoteNumber, out var eventData))
                             continue;
@@ -555,7 +539,7 @@ namespace MoonscraperChartEditor.Song.IO
                 return;
             }
 
-            var unpairedNoteQueue = new NoteEventQueue();
+            var activeNotes = new ActiveNotes();
             var unpairedSysexQueue = new SysExEventQueue();
 
             var gameMode = MoonSong.InstrumentToChartGameMode(instrument);
@@ -593,7 +577,7 @@ namespace MoonscraperChartEditor.Song.IO
 
                 if (trackEvent is NoteEvent note)
                 {
-                    ProcessNoteEvent(ref processParams, unpairedNoteQueue, note, absoluteTick);
+                    ProcessNoteEvent(ref processParams, activeNotes, note, absoluteTick);
                 }
                 else if (MidIOHelper.IsTextEvent(trackEvent, out var text))
                 {
@@ -605,7 +589,7 @@ namespace MoonscraperChartEditor.Song.IO
                 }
             }
 
-            YargLogger.Assert(unpairedNoteQueue.Count == 0, "Chart contains unpaired note events!");
+            YargLogger.Assert(activeNotes.Count == 0, "Chart contains unpaired note events!");
             YargLogger.Assert(unpairedSysexQueue.Count == 0, "Chart contains unpaired SysEx events!");
 
             // Apply SysEx events first
@@ -644,36 +628,23 @@ namespace MoonscraperChartEditor.Song.IO
             settings = processParams.settings;
         }
 
-        private static void ProcessNoteEvent(ref EventProcessParams processParams, NoteEventQueue unpairedNotes,
+        private static void ProcessNoteEvent(ref EventProcessParams processParams, ActiveNotes activeNotes,
             NoteEvent note, long absoluteTick)
         {
-            if (note.EventType == MidiEventType.NoteOn)
+            if (!TryCompleteNote(activeNotes, note, absoluteTick, out var noteStart, out long startTick))
             {
-                // Check for duplicates
-                if (TryFindMatchingNote(unpairedNotes, note, out _, out _, out _))
-                    YargLogger.LogFormatDebug("Found duplicate note on at tick {0}!", absoluteTick);
-                else
-                    unpairedNotes.Add((note, absoluteTick));
+                return;
             }
-            else if (note.EventType == MidiEventType.NoteOff)
+
+            processParams.timedEvent.midiEvent = noteStart;
+            processParams.timedEvent.startTick = startTick;
+            processParams.timedEvent.endTick = absoluteTick;
+
+            if (processParams.noteProcessMap.TryGetValue(noteStart.NoteNumber, out var processFn) ||
+                processParams.phraseProcessMap.TryGetValue(noteStart.NoteNumber, out processFn) ||
+                processParams.animationProcessMap.TryGetValue(noteStart.NoteNumber, out processFn))
             {
-                if (!TryFindMatchingNote(unpairedNotes, note, out var noteStart, out long startTick, out int startIndex))
-                {
-                    YargLogger.LogFormatDebug("Found note off with no corresponding note on at tick {0}!", absoluteTick);
-                    return;
-                }
-                unpairedNotes.RemoveAt(startIndex);
-
-                processParams.timedEvent.midiEvent = noteStart;
-                processParams.timedEvent.startTick = startTick;
-                processParams.timedEvent.endTick = absoluteTick;
-
-                if (processParams.noteProcessMap.TryGetValue(noteStart.NoteNumber, out var processFn) ||
-                    processParams.phraseProcessMap.TryGetValue(noteStart.NoteNumber, out processFn) ||
-                    processParams.animationProcessMap.TryGetValue(noteStart.NoteNumber, out processFn))
-                {
-                    processFn(ref processParams);
-                }
+                processFn(ref processParams);
             }
         }
 
@@ -747,23 +718,31 @@ namespace MoonscraperChartEditor.Song.IO
             }
         }
 
-        private static bool TryFindMatchingNote(NoteEventQueue unpairedNotes, NoteEvent noteToMatch,
-            [NotNullWhen(true)] out NoteEvent? matchingNote, out long matchTick, out int matchIndex)
+        private static bool TryCompleteNote(ActiveNotes activeNotes, NoteEvent note, long tick,
+            [NotNullWhen(true)] out NoteEvent? noteStart, out long startTick)
         {
-            for (int i = 0; i < unpairedNotes.Count; i++)
+            // MIDI note numbers use seven bits. Each channel can hold the same pitch independently.
+            int key = ((byte) note.Channel << 7) | (byte) note.NoteNumber;
+            if (note.EventType == MidiEventType.NoteOn)
             {
-                var queued = unpairedNotes[i];
-                if (queued.note.NoteNumber == noteToMatch.NoteNumber && queued.note.Channel == noteToMatch.Channel)
+                if (!activeNotes.TryAdd(key, (note, tick)))
                 {
-                    (matchingNote, matchTick) = queued;
-                    matchIndex = i;
-                    return true;
+                    YargLogger.LogFormatDebug("Found duplicate note on at tick {0}!", tick);
                 }
             }
+            else if (note.EventType == MidiEventType.NoteOff)
+            {
+                if (activeNotes.Remove(key, out var start))
+                {
+                    (noteStart, startTick) = start;
+                    return true;
+                }
 
-            matchingNote = null;
-            matchTick = -1;
-            matchIndex = -1;
+                YargLogger.LogFormatDebug("Found note off with no corresponding note on at tick {0}!", tick);
+            }
+
+            noteStart = null;
+            startTick = -1;
             return false;
         }
 
