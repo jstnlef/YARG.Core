@@ -8,6 +8,17 @@ public class NoteChildrenTests
     private static DrumNote CreateNote(int pad) => new(pad, DrumNoteType.Neutral, 0, 0, 0, 0);
 
     [Test]
+    public void EarlierChordChildCanSustainPastTheLastNote()
+    {
+        var chord = new GuitarNote(FiveFretGuitarFret.Green, GuitarNoteType.Strum, 0, 0, 1, 0, 100, 0);
+        chord.AddChildNote(new GuitarNote(FiveFretGuitarFret.Red, GuitarNoteType.Strum, 0, 0, 1, 3, 100, 300));
+        var last = new GuitarNote(FiveFretGuitarFret.Yellow, GuitarNoteType.Strum, 0, 0, 2, 0, 200, 0);
+
+        var notes = new List<GuitarNote> { chord, last };
+        Assert.That(notes.GetNoteEndTime(), Is.EqualTo(4));
+    }
+
+    [Test]
     public void SingleNoteTraversalAndStateChangesDoNotAllocate()
     {
         static int Visit(DrumNote note)
