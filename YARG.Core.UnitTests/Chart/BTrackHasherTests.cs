@@ -3,6 +3,7 @@ using System.IO;
 using NUnit.Framework;
 using YARG.Core.Chart;
 using YARG.Core.Chart.Hashing;
+using YARG.Core.UnitTests.Parsing;
 
 namespace YARG.Core.UnitTests.Chart;
 
@@ -34,6 +35,57 @@ public class BTrackHasherTests
     private const ulong VocalStarPowerId = 0x59410001;
     private const ulong VocalPhraseId = 0x59410002;
     private const ulong VocalNoteId = 0x59410003;
+    private const ulong BeginnerStarPowerId = 0x59410104;
+    private const ulong BeginnerNoteId = 0x59410109;
+
+    [Test]
+    public void BeginnerGuitar_HashesTheSustainAfterApplyingTheCutoff()
+    {
+        var text = ChartText.Chart(ChartText.SongSection(), ChartText.SyncSection(),
+            ChartText.Section("EasySingle", "384 = S 2 96", "384 = N 0 48", "768 = N 0 0", "1152 = N 0 0"));
+        var settings = ParseSettings.Default_Chart;
+        var original = SongChart.FromDotChart(settings, text.AsSpan());
+        settings.SustainCutoffThreshold = 96;
+        var trimmed = SongChart.FromDotChart(settings, text.AsSpan());
+
+        var before = Hash(original, Instrument.FiveFretGuitar, Difficulty.Beginner);
+        var after = Hash(trimmed, Instrument.FiveFretGuitar, Difficulty.Beginner);
+        var parsed = Parse(before.BTrack);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(before.Hash, Is.Not.EqualTo(after.Hash));
+            Assert.That(parsed.SectionIds, Is.EqualTo(new ulong[] { 1, 2, 3, BeginnerStarPowerId, BeginnerNoteId }));
+            Assert.That(parsed.StarPower, Is.EqualTo(new[] { (384L, 96L) }));
+            Assert.That(parsed.Notes, Is.EqualTo(new List<(long Tick, long Length, uint Type, uint Flags)>
+            {
+                (384, 48, 18, 1),
+                (768, 0, 18, 1),
+                (1152, 0, 18, 1),
+            }));
+        }
+    }
+
+    [TestCase("EasySingle", Instrument.FiveFretGuitar)]
+    [TestCase("EasyGHLGuitar", Instrument.SixFretGuitar)]
+    [TestCase("EasyKeyboard", Instrument.Keys)]
+    [TestCase("EasyGHLKeys", Instrument.SixLaneKeys)]
+    [TestCase("EasyDrums", Instrument.FourLaneDrums)]
+    [TestCase("EasyDrums", Instrument.ProDrums)]
+    [TestCase("EasyDrums", Instrument.FiveLaneDrums)]
+    public void Beginner_TracksTimingButIgnoresTheOriginalLane(string section, Instrument instrument)
+    {
+        string BeginnerHash(string note)
+        {
+            var text = ChartText.Chart(ChartText.SongSection(), ChartText.SyncSection(),
+                ChartText.Section(section, "384 = N 1 0", note));
+            var chart = SongChart.FromDotChart(ParseSettings.Default_Chart, text.AsSpan());
+            return Hash(chart, instrument, Difficulty.Beginner).Hash;
+        }
+
+        var original = BeginnerHash("768 = N 1 0");
+        Assert.That(BeginnerHash("768 = N 2 0"), Is.EqualTo(original));
+        Assert.That(BeginnerHash("960 = N 1 0"), Is.Not.EqualTo(original));
+    }
 
     [TestCase(Instrument.ProGuitar_17Fret)]
     [TestCase(Instrument.Vocals)]
@@ -521,12 +573,14 @@ public class BTrackHasherTests
                     resolution = reader.ReadUInt32();
                     break;
                 case 4:
+                case BeginnerStarPowerId:
                     starPower = ReadPhrases(reader);
                     break;
                 case 8:
                     rangeShifts = ReadRangeShifts(reader);
                     break;
                 case 9:
+                case BeginnerNoteId:
                     notes = ReadNotes(reader);
                     break;
                 case VocalStarPowerId:
