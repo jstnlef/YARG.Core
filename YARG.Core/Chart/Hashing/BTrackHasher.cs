@@ -38,6 +38,8 @@ namespace YARG.Core.Chart.Hashing
             YargFiveLaneOrangeGreen = 0x59410201,
             YargBigRockEnding = 0x59410301,
             YargCodaNote = 0x59410302,
+            YargProKeysStarPower = 0x59410404,
+            YargProKeysNote = 0x59410409,
         }
 
         private enum BTrackVocalNoteKind : uint
@@ -132,6 +134,9 @@ namespace YARG.Core.Chart.Hashing
                     result = WriteBTrack(chart, drumDifficulty, notes, orangeGreenChords);
                     break;
 
+                case Instrument.ProKeys:
+                    return TryCalculateProKeysTrackHash(chart, difficulty, out result);
+
                 case Instrument.Vocals:
                 case Instrument.Harmony:
                     return TryCalculateVocalTrackHash(chart, instrument, difficulty, out result);
@@ -140,6 +145,66 @@ namespace YARG.Core.Chart.Hashing
                     return false;
             }
 
+            return true;
+        }
+
+        private static bool TryCalculateProKeysTrackHash(SongChart chart, Difficulty difficulty, out BTrackHashResult result)
+        {
+            result = default;
+            if (!chart.ProKeys.TryGetDifficulty(difficulty, out var track) || track.Notes.Count == 0)
+            {
+                return false;
+            }
+
+            // CHNF has no 25-key note type. Keep each key's actual sustain, independent
+            // of which note the loader chose as the parent of the chord.
+            var notes = new List<ProKeysNote>(track.Notes.Count);
+            foreach (var chord in track.Notes)
+            {
+                foreach (var note in chord.AllNotes)
+                {
+                    if (note.Key is < 0 or > 24)
+                    {
+                        return false;
+                    }
+                    notes.Add(note);
+                }
+            }
+            notes.Sort((a, b) => a.Tick == b.Tick ? a.Key.CompareTo(b.Key) : a.Tick.CompareTo(b.Tick));
+
+            var sections = CreateTimingSections(chart.SyncTrack);
+            AddBigRockEndings(sections, track);
+
+            // Band unisons depend on the phrase boundaries even when the same notes earn Star Power.
+            var starPower = track.Phrases.FindAll(phrase => phrase.Type == PhraseType.StarPower);
+            AddListSection(sections, BTrackSectionId.YargProKeysStarPower, starPower,
+                (writer, phrase) =>
+                {
+                    writer.Write((long) phrase.Tick);
+                    writer.Write((long) phrase.TickLength);
+                });
+
+            // Hash the loader's effective scoring flags. Range shifts only move the visible keyboard.
+            AddListSection(sections, BTrackSectionId.YargProKeysNote, notes,
+                (writer, note) =>
+                {
+                    writer.Write((long) note.Tick);
+                    writer.Write((long) note.TickLength);
+                    writer.Write((uint) note.Key);
+                    writer.Write(note.IsGlissando);
+                    writer.Write(note.IsGlissandoStart);
+                    writer.Write(note.IsGlissandoEnd);
+                    writer.Write(note.IsTrill);
+                    writer.Write(note.IsLaneStart);
+                    writer.Write(note.IsLaneEnd);
+                    writer.Write(note.IsStarPower);
+                    writer.Write(note.IsStarPowerStart);
+                    writer.Write(note.IsStarPowerEnd);
+                    writer.Write(note.IsSolo);
+                    writer.Write(note.IsSoloStart);
+                    writer.Write(note.IsSoloEnd);
+                });
+            result = new BTrackHashResult(WriteFileBytes(sections), WriteHashInputBytes(sections));
             return true;
         }
 

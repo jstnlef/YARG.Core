@@ -40,6 +40,107 @@ public class BTrackHasherTests
     private const ulong FiveLaneOrangeGreenId = 0x59410201;
     private const ulong BigRockEndingId = 0x59410301;
     private const ulong CodaNoteId = 0x59410302;
+    private const ulong ProKeysStarPowerId = 0x59410404;
+    private const ulong ProKeysNoteId = 0x59410409;
+
+    private static (SongChart Chart, InstrumentDifficulty<ProKeysNote> Track) CreateProKeysChart(
+        Difficulty difficulty = Difficulty.Expert)
+    {
+        var chart = new SongChart(480);
+        var track = new InstrumentDifficulty<ProKeysNote>(Instrument.ProKeys, difficulty);
+        chart.ProKeys.AddDifficulty(difficulty, track);
+        return (chart, track);
+    }
+
+    [Test]
+    public void ProKeys_RequiresPlayableNotesOnTheRequestedDifficulty()
+    {
+        var (chart, track) = CreateProKeysChart();
+        Assert.That(BTrackHasher.TryCalculateTrackHash(chart, Instrument.ProKeys, Difficulty.Expert, out _), Is.False);
+
+        track.Notes.Add(new ProKeysNote(0, ProKeysNoteFlags.None, NoteFlags.None, 0, 0, 0, 0));
+        Assert.That(BTrackHasher.TryCalculateTrackHash(chart, Instrument.ProKeys, Difficulty.Hard, out _), Is.False);
+        Assert.That(BTrackHasher.TryCalculateTrackHash(chart, Instrument.ProKeys, Difficulty.Expert, out _), Is.True);
+    }
+
+    [TestCase(-1)]
+    [TestCase(25)]
+    public void ProKeys_RejectsAnOutOfRangeKey(int key)
+    {
+        var (chart, track) = CreateProKeysChart();
+        track.Notes.Add(new ProKeysNote(key, ProKeysNoteFlags.None, NoteFlags.None, 0, 0, 0, 0));
+        Assert.That(BTrackHasher.TryCalculateTrackHash(chart, Instrument.ProKeys, Difficulty.Expert, out _), Is.False);
+    }
+
+    [Test]
+    public void ProKeys_CanonicalizesChordOrderAndPreservesIndividualSustains()
+    {
+        string ChordHash(int first, uint firstLength, int second, uint secondLength)
+        {
+            var (chart, track) = CreateProKeysChart(Difficulty.Hard);
+            var parent = new ProKeysNote(first, ProKeysNoteFlags.None, NoteFlags.None, 0, 0, 0, firstLength);
+            parent.AddChildNote(new ProKeysNote(second, ProKeysNoteFlags.None, NoteFlags.None, 0, 0, 0, secondLength));
+            track.Notes.Add(parent);
+            return Hash(chart, Instrument.ProKeys, Difficulty.Hard).Hash;
+        }
+
+        var original = ChordHash(0, 60, 24, 120);
+        Assert.That(ChordHash(24, 120, 0, 60), Is.EqualTo(original));
+        Assert.That(ChordHash(0, 120, 24, 60), Is.Not.EqualTo(original));
+        Assert.That(ChordHash(0, 60, 23, 120), Is.Not.EqualTo(original));
+    }
+
+    [Test]
+    public void ProKeys_UsesScoringFlagsAndIgnoresDisplayRangeShifts()
+    {
+        var (chart, track) = CreateProKeysChart();
+        var note = new ProKeysNote(12, ProKeysNoteFlags.None, NoteFlags.None, 1, 0, 480, 0);
+        track.Notes.Add(note);
+        var original = Hash(chart, Instrument.ProKeys);
+        Assert.That(Parse(original.BTrack).SectionIds, Is.EqualTo(new ulong[] { 1, ProKeysNoteId }));
+        track.Phrases.Add(new Phrase(PhraseType.ProKeys_RangeShift2, 0, 1, 0, 480));
+        Assert.That(Hash(chart, Instrument.ProKeys).Hash, Is.EqualTo(original.Hash));
+
+        var hashes = new List<string> { original.Hash };
+        ProKeysNoteFlags[] glissandoFlags =
+        [
+            ProKeysNoteFlags.Glissando, ProKeysNoteFlags.GlissandoStart, ProKeysNoteFlags.GlissandoEnd,
+        ];
+        foreach (var flags in glissandoFlags)
+        {
+            note.ProKeysFlags = flags;
+            hashes.Add(Hash(chart, Instrument.ProKeys).Hash);
+        }
+        note.ProKeysFlags = ProKeysNoteFlags.None;
+        NoteFlags[] scoringFlags =
+        [
+            NoteFlags.Trill, NoteFlags.LaneStart, NoteFlags.LaneEnd,
+            NoteFlags.StarPower, NoteFlags.StarPowerStart, NoteFlags.StarPowerEnd,
+            NoteFlags.Solo, NoteFlags.SoloStart, NoteFlags.SoloEnd,
+        ];
+        foreach (var flags in scoringFlags)
+        {
+            note.Flags = flags;
+            hashes.Add(Hash(chart, Instrument.ProKeys).Hash);
+        }
+        Assert.That(hashes, Is.Unique);
+    }
+
+    [Test]
+    public void ProKeys_IncludesUnisonTimingAndBigRockEndings()
+    {
+        var (chart, track) = CreateProKeysChart();
+        track.Notes.Add(new ProKeysNote(12, ProKeysNoteFlags.None, NoteFlags.StarPower, 1, 0, 480, 0));
+        track.Phrases.Add(new Phrase(PhraseType.StarPower, 1, 1, 480, 480));
+        var original = Hash(chart, Instrument.ProKeys);
+        track.Phrases[0] = new Phrase(PhraseType.StarPower, 1, 2, 480, 960);
+        Assert.That(Hash(chart, Instrument.ProKeys).Hash, Is.Not.EqualTo(original.Hash));
+
+        track.Phrases.Add(new Phrase(PhraseType.BigRockEnding, 3, 1, 1440, 480));
+        var ending = Hash(chart, Instrument.ProKeys);
+        Assert.That(Parse(ending.BTrack).SectionIds, Is.EqualTo(new ulong[] { 1, BigRockEndingId, ProKeysStarPowerId, ProKeysNoteId }));
+        Assert.That(ending.Hash, Is.EqualTo(HashBytes(StripForHash(ending.BTrack))));
+    }
 
     [Test]
     public void BigRockEnding_HashesFillDurationEvenWithoutNotesInsideTheFill()
