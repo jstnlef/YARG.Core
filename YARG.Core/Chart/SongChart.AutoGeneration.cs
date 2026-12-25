@@ -201,6 +201,8 @@ namespace YARG.Core.Chart
             // Limits for placing activation phrases (in seconds)
             const double MIN_SPACING_TIME = 2;
             const double MAX_SPACING_TIME = 10;
+            // Subtracting absolute chart times can round an exact gap just outside either limit.
+            const double SPACING_TOLERANCE = 1e-9;
 
             // Update this time to the latest SP/Solo/Activation phrase encountered for comparison with the above constants
             // Start parsing after the end of the 1st SP phrase
@@ -229,7 +231,8 @@ namespace YARG.Core.Chart
                 int measuresPerActivator = 4;
 
                 // If that is too long of a wait at the current tempo/time signature do 2 measures instead
-                if (measureBeatLines[currentMeasureIndex + measuresPerActivator].Time - spacingRefTime > MAX_SPACING_TIME)
+                double spacing = measureBeatLines[currentMeasureIndex + measuresPerActivator].Time - spacingRefTime;
+                if (spacing > MAX_SPACING_TIME + SPACING_TOLERANCE)
                 {
                     measuresPerActivator = 2;
                 }
@@ -291,7 +294,7 @@ namespace YARG.Core.Chart
 
                 // This measure line is inside of or too close to an SP, solo, or activation phrase
                 double currentMeasureTime = currentMeasureLine.Time;
-                if (currentMeasureTime - spacingRefTime < MIN_SPACING_TIME)
+                if (currentMeasureTime - spacingRefTime < MIN_SPACING_TIME - SPACING_TOLERANCE)
                 {
                     continue;
                 }
@@ -670,16 +673,11 @@ namespace YARG.Core.Chart
 
         private static List<RangeShiftEvent> ParseRangeShifts(InstrumentDifficulty<GuitarNote> instrumentDifficulty)
         {
-            // List<TextEvent> textEvents = new List<TextEvent>();
             List<RangeShiftEvent> rangeShiftEvents = new List<RangeShiftEvent>();
-            int size;
 
             foreach (var textEvent in instrumentDifficulty.TextEvents)
             {
-                // This ensures that if size is not parseable we will use the default for the difficulty
-                size = -1;
-
-                if (!textEvent.Text.StartsWith("ld_range_shift"))
+                if (!textEvent.Text.StartsWith("ld_range_shift ", StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -706,40 +704,30 @@ namespace YARG.Core.Chart
                 // Add one to eventDifficulty to make it match the Difficulty enum
                 eventDifficulty++;
 
-                if (splitEvent.Length == 4 && !int.TryParse(splitEvent[3], out size))
-                {
-                    YargLogger.LogDebug("Invalid range shift event. (Unable to parse size)");
-                    continue;
-                }
-
-                if (size < 0 || size > 5) {
-                    YargLogger.LogDebug("Range shift event size invalid, using default instead");
-                    size = eventDifficulty switch
-                    {
-                        (int) Difficulty.Easy    => 3,
-                        (int) Difficulty.Medium  => 4,
-                        _                        => 5,
-                    };
-                }
-
-                // Further validation
-                // 1) Is the range index valid
-                if (range < 1 || range > 5)
-                {
-                    YargLogger.LogDebug("Invalid range shift event. (Range is out of bounds)");
-                    continue;
-                }
-
-                // 2) Is the size valid for the range index
-                if (range + size > 6)
-                {
-                    YargLogger.LogDebug("Invalid range shift event. (Size is too large for range)");
-                    continue;
-                }
-
-                // 3) Does it apply to this difficulty?
                 if ((int) instrumentDifficulty.Difficulty != eventDifficulty)
                 {
+                    continue;
+                }
+
+                int size;
+                if (splitEvent.Length == 3)
+                {
+                    size = instrumentDifficulty.Difficulty switch
+                    {
+                        Difficulty.Easy   => 3,
+                        Difficulty.Medium => 4,
+                        _                 => 5,
+                    };
+                }
+                else if (!int.TryParse(splitEvent[3], out size) || size is < 1 or > 5)
+                {
+                    YargLogger.LogDebug("Invalid range shift event. (Invalid size)");
+                    continue;
+                }
+
+                if (range < 1 || range > 5 || range + size > 6)
+                {
+                    YargLogger.LogDebug("Invalid range shift event. (Range is out of bounds)");
                     continue;
                 }
 
