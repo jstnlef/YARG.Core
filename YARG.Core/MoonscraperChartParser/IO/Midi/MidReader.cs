@@ -1010,11 +1010,9 @@ namespace MoonscraperChartEditor.Song.IO
                 return;
             }
 
+            // Phase Shift SysEx tap phrases include notes on the end tick.
             uint startTick = (uint)timedEvent.startTick;
             uint endTick = (uint)timedEvent.endTick;
-            // Exclude the last tick of the phrase
-            if (endTick > startTick)
-                --endTick;
 
             if (startEvent.difficulty == PhaseShiftSysEx.Difficulty.All)
             {

@@ -131,6 +131,41 @@ public class ScanChartCompatibilityTests
     }
 
     [Test]
+    public void DotChartGuitar_OnlyOmittedRangeSizeUsesDifficultyDefault()
+    {
+        var result = CalculateDotChartHash("ExpertSingle", Instrument.FiveFretGuitar,
+            "0 = E \"ld_range_shift 3 1\"",
+            "10 = E \"ld_range_shift 3 1 0\"",
+            "20 = E \"ld_range_shift 3 1 -1\"",
+            "30 = E \"ld_range_shift 3 1 6\"",
+            "40 = N 0 0");
+
+        var expected = CalculateDotChartHash("ExpertSingle", Instrument.FiveFretGuitar,
+            "0 = E \"ld_range_shift 3 1 5\"",
+            "40 = N 0 0");
+
+        Assert.That(ReadSectionIds(expected.BTrack), Does.Contain(8ul));
+        Assert.That(result.BTrack, Is.EqualTo(expected.BTrack));
+    }
+
+    [Test]
+    public void MidiGuitar_TempoPreservesDoublePrecision()
+    {
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500001)),
+            new TrackChunk(
+                new SequenceTrackNameEvent("PART GUITAR"),
+                NoteOn(0, 96),
+                NoteOff(1, 96)))
+        {
+            TimeDivision = new TicksPerQuarterNoteTimeDivision(480),
+        };
+
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, midi);
+        Assert.That(chart.SyncTrack.Tempos[0].BeatsPerMinute, Is.EqualTo(60_000_000d / 500001));
+    }
+
+    [Test]
     public void MidiGuitar_StarPowerAndNotes_HashesStrippedSectionalFile()
     {
         var midi = new MidiFile(
