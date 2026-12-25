@@ -593,7 +593,7 @@ namespace YARG.Core.Engine
             // CodaEnd marker sits on a single sub-note, so only end the coda once the whole chord
             // is resolved — otherwise hitting one sub-note (e.g. just the kick) ends the coda early
             // and banks the bonus without the player completing the final chord.
-            if (CodaHasStarted && ChordHasCodaEnd(note) && note.ParentOrSelf.WasFullyHitOrMissed())
+            if (CodaHasStarted && note.ChordHasCodaEnd() && note.ParentOrSelf.WasFullyHitOrMissed())
             {
                 EndCoda();
             }
@@ -682,7 +682,7 @@ namespace YARG.Core.Engine
             }
 
             // Mirror HitNote: end the coda only once the whole final chord is resolved.
-            if (CodaHasStarted && ChordHasCodaEnd(note) && note.ParentOrSelf.WasFullyHitOrMissed())
+            if (CodaHasStarted && note.ChordHasCodaEnd() && note.ParentOrSelf.WasFullyHitOrMissed())
             {
                 EndCoda();
             }
@@ -1413,21 +1413,6 @@ namespace YARG.Core.Engine
             IsCodaActive = true;
             CodaHasStarted = true;
             OnCodaStart?.Invoke(Codas[CurrentCodaIndex]);
-        }
-
-        // The CodaEnd marker is set on a single note; this reports whether that note's
-        // chord (parent + children) carries it, so the coda ends on the whole final chord.
-        private static bool ChordHasCodaEnd(TNoteType note)
-        {
-            foreach (var chordNote in note.ParentOrSelf.AllNotes)
-            {
-                if (chordNote.IsCodaEnd)
-                {
-                    return true;
-                }
-            }
-
-            return false;
         }
 
         protected void EndCoda()

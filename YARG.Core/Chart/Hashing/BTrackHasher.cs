@@ -36,6 +36,8 @@ namespace YARG.Core.Chart.Hashing
             YargVocalPhrase = 0x59410002,
             YargVocalNote = 0x59410003,
             YargFiveLaneOrangeGreen = 0x59410201,
+            YargBigRockEnding = 0x59410301,
+            YargCodaNote = 0x59410302,
         }
 
         private enum BTrackVocalNoteKind : uint
@@ -91,10 +93,6 @@ namespace YARG.Core.Chart.Hashing
         {
             result = default;
 
-            List<Phrase> phrases;
-            List<RangeShift> rangeShiftEvents;
-            List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords = null;
-            List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> notes;
             switch (instrument)
             {
                 case Instrument.FiveFretGuitar:
@@ -106,9 +104,8 @@ namespace YARG.Core.Chart.Hashing
                     {
                         return false;
                     }
-                    phrases = guitarDifficulty.Phrases;
-                    rangeShiftEvents = guitarDifficulty.RangeShiftEvents;
-                    notes = NormalizeGuitarNotes(guitarDifficulty.Notes, TryMapFiveFretNote);
+                    result = WriteBTrack(chart, guitarDifficulty,
+                        NormalizeGuitarNotes(guitarDifficulty.Notes, TryMapFiveFretNote));
                     break;
 
                 case Instrument.SixFretGuitar:
@@ -120,9 +117,8 @@ namespace YARG.Core.Chart.Hashing
                     {
                         return false;
                     }
-                    phrases = sixFretDifficulty.Phrases;
-                    rangeShiftEvents = sixFretDifficulty.RangeShiftEvents;
-                    notes = NormalizeGuitarNotes(sixFretDifficulty.Notes, TryMapSixFretNote);
+                    result = WriteBTrack(chart, sixFretDifficulty,
+                        NormalizeGuitarNotes(sixFretDifficulty.Notes, TryMapSixFretNote));
                     break;
 
                 case Instrument.FourLaneDrums:
@@ -132,9 +128,8 @@ namespace YARG.Core.Chart.Hashing
                     {
                         return false;
                     }
-                    phrases = drumDifficulty.Phrases;
-                    rangeShiftEvents = drumDifficulty.RangeShiftEvents;
-                    notes = NormalizeDrumNotes(instrument, drumDifficulty.Notes, out orangeGreenChords);
+                    var notes = NormalizeDrumNotes(instrument, drumDifficulty.Notes, out var orangeGreenChords);
+                    result = WriteBTrack(chart, drumDifficulty, notes, orangeGreenChords);
                     break;
 
                 case Instrument.Vocals:
@@ -145,16 +140,6 @@ namespace YARG.Core.Chart.Hashing
                     return false;
             }
 
-            result = WriteBTrack(
-                chart.SyncTrack,
-                ResolveOverlaps(PruneEmptyPhrases(GetPhrases(phrases, PhraseType.StarPower), notes),
-                    phrase => phrase.Tick, phrase => phrase.Length, (_, tick, length) => (tick, length)),
-                ResolveOverlaps(PruneEmptyPhrases(GetPhrases(phrases, PhraseType.Solo, chart.SoloSectionLengthIncludesTerminalTick), notes),
-                    phrase => phrase.Tick, phrase => phrase.Length, (_, tick, length) => (tick, length)),
-                PruneEmptyFlexLanes(GetFlexLanes(phrases), notes),
-                GetDrumFreestyles(phrases, chart.GlobalEvents),
-                GetRangeShifts(rangeShiftEvents),
-                notes, orangeGreenChords);
             return true;
         }
 
@@ -721,17 +706,20 @@ namespace YARG.Core.Chart.Hashing
             return resolved;
         }
 
-        private static BTrackHashResult WriteBTrack(
-            SyncTrack syncTrack,
-            List<(long Tick, long Length)> starPower,
-            List<(long Tick, long Length)> soloSections,
-            List<(long Tick, long Length, bool IsDouble)> flexLanes,
-            List<(long Tick, long Length, bool IsCoda)> drumFreestyles,
-            List<(long Tick, long Position, long Size)> rangeShifts,
+        private static BTrackHashResult WriteBTrack<TNote>(SongChart chart, InstrumentDifficulty<TNote> track,
             List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> notes,
-            List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords)
+            List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords = null)
+            where TNote : Note<TNote>
         {
-            var sections = CreateTimingSections(syncTrack);
+            var sections = CreateTimingSections(chart.SyncTrack);
+            var starPower = ResolveOverlaps(PruneEmptyPhrases(GetPhrases(track.Phrases, PhraseType.StarPower), notes),
+                phrase => phrase.Tick, phrase => phrase.Length, (_, tick, length) => (tick, length));
+            var solos = GetPhrases(track.Phrases, PhraseType.Solo, chart.SoloSectionLengthIncludesTerminalTick);
+            var soloSections = ResolveOverlaps(PruneEmptyPhrases(solos, notes),
+                phrase => phrase.Tick, phrase => phrase.Length, (_, tick, length) => (tick, length));
+            var flexLanes = PruneEmptyFlexLanes(GetFlexLanes(track.Phrases), notes);
+            var drumFreestyles = GetDrumFreestyles(track.Phrases, chart.GlobalEvents);
+            var rangeShifts = GetRangeShifts(track.RangeShiftEvents);
 
             // CHNF has no wildcard note type and validates phrases against standard section 9.
             // Mirror sections 4-9 in the YARG extension range so readers can skip them together.
@@ -790,7 +778,52 @@ namespace YARG.Core.Chart.Hashing
                     });
             }
 
+            AddBigRockEndings(sections, track);
             return new BTrackHashResult(WriteFileBytes(sections), WriteHashInputBytes(sections));
+        }
+
+        private static void AddBigRockEndings<TNote>(List<(ulong Id, byte[] Payload)> sections,
+            InstrumentDifficulty<TNote> track) where TNote : Note<TNote>
+        {
+            // Use the fills accepted by the loader. A global coda marker alone does not
+            // start a fill, and a fill can earn points even if it contains no notes.
+            List<Phrase>? endings = null;
+            foreach (var phrase in track.Phrases)
+            {
+                if (phrase.Type == PhraseType.BigRockEnding)
+                {
+                    (endings ??= new()).Add(phrase);
+                }
+            }
+            if (endings == null)
+            {
+                return;
+            }
+
+            AddListSection(sections, BTrackSectionId.YargBigRockEnding, endings,
+                (writer, phrase) =>
+                {
+                    writer.Write((long) phrase.Tick);
+                    writer.Write((long) phrase.TickLength);
+                });
+
+            // The engine suppresses notes in the fill and settles the bonus on the marked chord.
+            var markers = new List<(long Tick, bool Suppressed, bool EndsCoda)>();
+            foreach (var note in track.Notes)
+            {
+                bool endsCoda = note.ChordHasCodaEnd();
+                if (note.IsBigRockEnding || endsCoda)
+                {
+                    markers.Add((note.Tick, note.IsBigRockEnding, endsCoda));
+                }
+            }
+            AddListSection(sections, BTrackSectionId.YargCodaNote, markers,
+                (writer, marker) =>
+                {
+                    writer.Write(marker.Tick);
+                    writer.Write(marker.Suppressed);
+                    writer.Write(marker.EndsCoda);
+                });
         }
 
         private static BTrackHashResult WriteVocalBTrack(
