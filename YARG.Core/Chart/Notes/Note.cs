@@ -214,6 +214,20 @@ namespace YARG.Core.Chart
             }
         }
 
+        // The marker can be on any one note, but the whole chord ends the coda.
+        internal bool ChordHasCodaEnd()
+        {
+            foreach (var chordNote in ParentOrSelf.AllNotes)
+            {
+                if (chordNote.IsCodaEnd)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public bool WasFullyHit()
         {
             if (!WasHit)

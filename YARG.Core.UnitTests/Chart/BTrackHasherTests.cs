@@ -38,6 +38,74 @@ public class BTrackHasherTests
     private const ulong BeginnerStarPowerId = 0x59410104;
     private const ulong BeginnerNoteId = 0x59410109;
     private const ulong FiveLaneOrangeGreenId = 0x59410201;
+    private const ulong BigRockEndingId = 0x59410301;
+    private const ulong CodaNoteId = 0x59410302;
+
+    [Test]
+    public void BigRockEnding_HashesFillDurationEvenWithoutNotesInsideTheFill()
+    {
+        var chart = CreateMinimalGuitarChart();
+        var track = chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert);
+        track.Notes.Add(new GuitarNote(FiveFretGuitarFret.Green, GuitarNoteType.Strum,
+            GuitarNoteFlags.None, NoteFlags.None, 4, 0, 1920, 0));
+        var original = Hash(chart, Instrument.FiveFretGuitar);
+        track.Notes[^1].Flags = NoteFlags.CodaEnd;
+        Assert.That(Hash(chart, Instrument.FiveFretGuitar).Hash, Is.EqualTo(original.Hash));
+
+        track.Phrases.Add(new Phrase(PhraseType.BigRockEnding, 1, 1, 480, 480));
+        var ending = Hash(chart, Instrument.FiveFretGuitar);
+        track.Phrases[0] = new Phrase(PhraseType.BigRockEnding, 1, 2, 480, 960);
+
+        Assert.That(ending.Hash, Is.Not.EqualTo(original.Hash));
+        Assert.That(Hash(chart, Instrument.FiveFretGuitar).Hash, Is.Not.EqualTo(ending.Hash));
+        Assert.That(Parse(ending.BTrack).SectionIds, Is.EqualTo(new ulong[] { 1, 9, BigRockEndingId, CodaNoteId }));
+    }
+
+    [Test]
+    public void BigRockEnding_TracksSuppressedNotesAndWhichChordEndsTheCoda()
+    {
+        var chart = new SongChart(480);
+        var track = new InstrumentDifficulty<GuitarNote>(Instrument.Keys, Difficulty.Expert);
+        chart.Keys.AddDifficulty(Difficulty.Expert, track);
+        track.Phrases.Add(new Phrase(PhraseType.BigRockEnding, 0, 1, 0, 480));
+        var fill = new GuitarNote(FiveFretGuitarFret.Green, GuitarNoteType.Strum,
+            GuitarNoteFlags.None, NoteFlags.BigRockEnding, 1, 0, 480, 0);
+        var finale = new GuitarNote(FiveFretGuitarFret.Green, GuitarNoteType.Strum,
+            GuitarNoteFlags.None, NoteFlags.CodaEnd, 2, 0, 960, 0);
+        var child = new GuitarNote(FiveFretGuitarFret.Red, GuitarNoteType.Strum,
+            GuitarNoteFlags.None, NoteFlags.None, 2, 0, 960, 0);
+        finale.AddChildNote(child);
+        var later = new GuitarNote(FiveFretGuitarFret.Green, GuitarNoteType.Strum,
+            GuitarNoteFlags.None, NoteFlags.None, 3, 0, 1440, 0);
+        track.Notes.AddRange([fill, finale, later]);
+
+        var original = Hash(chart, Instrument.Keys);
+        Assert.That(Parse(original.BTrack).SectionIds, Is.EqualTo(new ulong[] { 1, 9, BigRockEndingId, CodaNoteId }));
+        finale.Flags = NoteFlags.None;
+        child.Flags = NoteFlags.CodaEnd;
+        Assert.That(Hash(chart, Instrument.Keys).Hash, Is.EqualTo(original.Hash));
+        child.Flags = NoteFlags.None;
+        later.Flags = NoteFlags.CodaEnd;
+        Assert.That(Hash(chart, Instrument.Keys).Hash, Is.Not.EqualTo(original.Hash));
+        later.Flags = NoteFlags.None;
+        finale.Flags = NoteFlags.CodaEnd;
+        fill.Flags = NoteFlags.None;
+        Assert.That(Hash(chart, Instrument.Keys).Hash, Is.Not.EqualTo(original.Hash));
+    }
+
+    [Test]
+    public void BigRockEnding_DistinguishesConvertedDrumFillWithTheSameFreestyle()
+    {
+        var chart = new SongChart(480);
+        var track = new InstrumentDifficulty<DrumNote>(Instrument.FourLaneDrums, Difficulty.Expert);
+        chart.FourLaneDrums.AddDifficulty(Difficulty.Expert, track);
+        track.Phrases.Add(new Phrase(PhraseType.DrumFill, 0, 1, 0, 480));
+        var normal = Hash(chart, Instrument.FourLaneDrums);
+        track.Phrases[0] = new Phrase(PhraseType.BigRockEnding, 0, 1, 0, 480, isDrumFreestyle: true);
+        var ending = Hash(chart, Instrument.FourLaneDrums);
+        Assert.That(ending.Hash, Is.Not.EqualTo(normal.Hash));
+        Assert.That(Parse(ending.BTrack).SectionIds, Is.EqualTo(new ulong[] { 1, 7, BigRockEndingId }));
+    }
 
     [Test]
     public void BeginnerGuitar_HashesTheSustainAfterApplyingTheCutoff()
