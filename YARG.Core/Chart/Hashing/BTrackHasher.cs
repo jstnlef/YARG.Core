@@ -11,7 +11,7 @@ namespace YARG.Core.Chart.Hashing
     /// <summary>
     /// Writes a CHNF/20260801 BTrack and its TrackHash.
     /// Sections 1–9 follow https://rhinestone-guide-ff8.notion.site/BTrack-Specification-38d2fadb443280a9b0b2ce54efee14af
-    /// Vocal sections are a YARG extension in the unknown-section range.
+    /// Vocal and Beginner sections are YARG extensions in the unknown-section range.
     /// </summary>
     public static class BTrackHasher
     {
@@ -31,10 +31,7 @@ namespace YARG.Core.Chart.Hashing
             RangeShift = 8,
             Note = 9,
 
-            // YARG vocal extension. CHNF/20260801 unknown-section range: CH
-            // readers ignore these payloads and exclude them from TrackHash.
-            // YARG hashes every section it writes. Do not reuse ids 4-9 for
-            // vocals (closed note enum, empty-SP pruning against section 9).
+            // CH readers ignore unknown sections. YARG hashes every section it writes.
             YargVocalStarPower = 0x59410001,
             YargVocalPhrase = 0x59410002,
             YargVocalNote = 0x59410003,
@@ -68,6 +65,8 @@ namespace YARG.Core.Chart.Hashing
             YellowDrum = 15,
             BlueDrum = 16,
             GreenDrum = 17,
+
+            Wildcard = 18, // Only written in the YARG Beginner extension.
         }
 
         [Flags]
@@ -317,6 +316,7 @@ namespace YARG.Core.Chart.Hashing
                 (int) FiveFretGuitarFret.Yellow => BTrackNoteType.Yellow,
                 (int) FiveFretGuitarFret.Blue => BTrackNoteType.Blue,
                 (int) FiveFretGuitarFret.Orange => BTrackNoteType.Orange,
+                (int) FiveFretGuitarFret.Wildcard => BTrackNoteType.Wildcard,
                 _ => default,
             };
             return type != default;
@@ -333,6 +333,7 @@ namespace YARG.Core.Chart.Hashing
                 (int) SixFretGuitarFret.White1 => BTrackNoteType.White1,
                 (int) SixFretGuitarFret.White2 => BTrackNoteType.White2,
                 (int) SixFretGuitarFret.White3 => BTrackNoteType.White3,
+                (int) SixFretGuitarFret.Wildcard => BTrackNoteType.Wildcard,
                 _ => default,
             };
             return type != default;
@@ -399,6 +400,9 @@ namespace YARG.Core.Chart.Hashing
         {
             switch ((FourLaneDrumPad) note.Pad)
             {
+                case FourLaneDrumPad.Wildcard:
+                    type = BTrackNoteType.Wildcard;
+                    return true;
                 case FourLaneDrumPad.Kick:
                     type = BTrackNoteType.Kick;
                     return true;
@@ -440,6 +444,9 @@ namespace YARG.Core.Chart.Hashing
         {
             switch ((FiveLaneDrumPad) note.Pad)
             {
+                case FiveLaneDrumPad.Wildcard:
+                    type = BTrackNoteType.Wildcard;
+                    return true;
                 case FiveLaneDrumPad.Kick:
                     type = BTrackNoteType.Kick;
                     return true;
@@ -678,40 +685,46 @@ namespace YARG.Core.Chart.Hashing
             List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> notes)
         {
             var sections = CreateTimingSections(syncTrack);
-            AddListSection(sections, BTrackSectionId.StarPower, starPower,
+
+            // CHNF has no wildcard note type and validates phrases against standard section 9.
+            // Mirror sections 4-9 in the YARG extension range so readers can skip them together.
+            const ulong beginnerSectionOffset = 0x59410100;
+            ulong offset = notes.Exists(note => note.Type == BTrackNoteType.Wildcard) ? beginnerSectionOffset : 0;
+
+            AddListSection(sections, BTrackSectionId.StarPower + offset, starPower,
                 (writer, phrase) =>
                 {
                     writer.Write(phrase.Tick);
                     writer.Write(phrase.Length);
                 });
-            AddListSection(sections, BTrackSectionId.SoloSection, soloSections,
+            AddListSection(sections, BTrackSectionId.SoloSection + offset, soloSections,
                 (writer, phrase) =>
                 {
                     writer.Write(phrase.Tick);
                     writer.Write(phrase.Length);
                 });
-            AddListSection(sections, BTrackSectionId.FlexLane, flexLanes,
+            AddListSection(sections, BTrackSectionId.FlexLane + offset, flexLanes,
                 (writer, lane) =>
                 {
                     writer.Write(lane.Tick);
                     writer.Write(lane.Length);
                     writer.Write((byte) (lane.IsDouble ? 1 : 0));
                 });
-            AddListSection(sections, BTrackSectionId.DrumFreestyle, drumFreestyles,
+            AddListSection(sections, BTrackSectionId.DrumFreestyle + offset, drumFreestyles,
                 (writer, phrase) =>
                 {
                     writer.Write(phrase.Tick);
                     writer.Write(phrase.Length);
                     writer.Write((byte) (phrase.IsCoda ? 1 : 0));
                 });
-            AddListSection(sections, BTrackSectionId.RangeShift, rangeShifts,
+            AddListSection(sections, BTrackSectionId.RangeShift + offset, rangeShifts,
                 (writer, rangeShift) =>
                 {
                     writer.Write(rangeShift.Tick);
                     writer.Write(rangeShift.Position);
                     writer.Write(rangeShift.Size);
                 });
-            AddListSection(sections, BTrackSectionId.Note, notes,
+            AddListSection(sections, BTrackSectionId.Note + offset, notes,
                 (writer, note) =>
                 {
                     writer.Write(note.Tick);
