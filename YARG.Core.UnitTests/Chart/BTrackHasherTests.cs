@@ -37,6 +37,7 @@ public class BTrackHasherTests
     private const ulong VocalNoteId = 0x59410003;
     private const ulong BeginnerStarPowerId = 0x59410104;
     private const ulong BeginnerNoteId = 0x59410109;
+    private const ulong FiveLaneOrangeGreenId = 0x59410201;
 
     [Test]
     public void BeginnerGuitar_HashesTheSustainAfterApplyingTheCutoff()
@@ -238,6 +239,59 @@ public class BTrackHasherTests
             (0, 120),
             (120, 120),
         }));
+    }
+
+    [Test]
+    public void FiveLaneDrums_OrangeAndGreenKeepBothHitsAndTheOriginalPads()
+    {
+        BTrackHashResult DrumHash(params string[] hits)
+        {
+            var text = ChartText.Chart(ChartText.SongSection(), ChartText.SyncSection(),
+                ChartText.Section("ExpertDrums", hits));
+            var settings = ParseSettings.Default_Chart;
+            settings.DrumsType = DrumsType.FiveLane;
+            return Hash(SongChart.FromDotChart(settings, text.AsSpan()), Instrument.FiveLaneDrums);
+        }
+
+        const string orange = "768 = N 4 0";
+        const string green = "768 = N 5 0";
+        const string blue = "768 = N 3 0";
+        var chord = DrumHash(orange, green);
+        var parsed = Parse(chord.BTrack);
+        var separateHits = Parse(DrumHash(orange, "960 = N 5 0").BTrack);
+        using (Assert.EnterMultipleScope())
+        {
+            Assert.That(parsed.SectionIds, Is.EqualTo(new ulong[] { 1, 2, 3, 9, FiveLaneOrangeGreenId }));
+            Assert.That(separateHits.SectionIds, Is.EqualTo(new ulong[] { 1, 2, 3, 9 }));
+            Assert.That(parsed.Notes, Is.EqualTo(new List<(long Tick, long Length, uint Type, uint Flags)>
+            {
+                (768, 0, 16, 16), // Blue tom in the four-lane projection
+                (768, 0, 17, 32), // Green cymbal
+            }));
+            Assert.That(chord.Hash, Is.Not.EqualTo(DrumHash(orange).Hash));
+            Assert.That(chord.Hash, Is.Not.EqualTo(DrumHash(orange, blue).Hash));
+            Assert.That(chord.Hash, Is.Not.EqualTo(DrumHash(orange, blue, green).Hash));
+            Assert.That(chord.Hash, Is.EqualTo(DrumHash(green, orange).Hash));
+        }
+    }
+
+    [Test]
+    public void FiveLaneDrums_PreservesWhichTomWasAccentedInAThreePadChord()
+    {
+        string DrumHash(DrumNoteType blue, DrumNoteType green)
+        {
+            var chart = new SongChart(480);
+            var difficulty = new InstrumentDifficulty<DrumNote>(Instrument.FiveLaneDrums, Difficulty.Expert);
+            var chord = new DrumNote(FiveLaneDrumPad.Orange, DrumNoteType.Neutral, DrumNoteFlags.None, NoteFlags.None, 0, 0);
+            chord.AddChildNote(new DrumNote(FiveLaneDrumPad.Green, green, DrumNoteFlags.None, NoteFlags.None, 0, 0));
+            chord.AddChildNote(new DrumNote(FiveLaneDrumPad.Blue, blue, DrumNoteFlags.None, NoteFlags.None, 0, 0));
+            difficulty.Notes.Add(chord);
+            chart.FiveLaneDrums.AddDifficulty(Difficulty.Expert, difficulty);
+            return Hash(chart, Instrument.FiveLaneDrums).Hash;
+        }
+
+        Assert.That(DrumHash(DrumNoteType.Accent, DrumNoteType.Neutral),
+            Is.Not.EqualTo(DrumHash(DrumNoteType.Neutral, DrumNoteType.Accent)));
     }
 
     [Test]
