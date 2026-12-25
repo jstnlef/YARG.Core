@@ -11,7 +11,7 @@ namespace YARG.Core.Chart.Hashing
     /// <summary>
     /// Writes a CHNF/20260801 BTrack and its TrackHash.
     /// Sections 1–9 follow https://rhinestone-guide-ff8.notion.site/BTrack-Specification-38d2fadb443280a9b0b2ce54efee14af
-    /// Vocal and Beginner sections are YARG extensions in the unknown-section range.
+    /// YARG extensions use the unknown-section range.
     /// </summary>
     public static class BTrackHasher
     {
@@ -35,6 +35,7 @@ namespace YARG.Core.Chart.Hashing
             YargVocalStarPower = 0x59410001,
             YargVocalPhrase = 0x59410002,
             YargVocalNote = 0x59410003,
+            YargFiveLaneOrangeGreen = 0x59410201,
         }
 
         private enum BTrackVocalNoteKind : uint
@@ -92,6 +93,7 @@ namespace YARG.Core.Chart.Hashing
 
             List<Phrase> phrases;
             List<RangeShift> rangeShiftEvents;
+            List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords = null;
             List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> notes;
             switch (instrument)
             {
@@ -132,7 +134,7 @@ namespace YARG.Core.Chart.Hashing
                     }
                     phrases = drumDifficulty.Phrases;
                     rangeShiftEvents = drumDifficulty.RangeShiftEvents;
-                    notes = NormalizeDrumNotes(instrument, drumDifficulty.Notes);
+                    notes = NormalizeDrumNotes(instrument, drumDifficulty.Notes, out orangeGreenChords);
                     break;
 
                 case Instrument.Vocals:
@@ -152,7 +154,7 @@ namespace YARG.Core.Chart.Hashing
                 PruneEmptyFlexLanes(GetFlexLanes(phrases), notes),
                 GetDrumFreestyles(phrases, chart.GlobalEvents),
                 GetRangeShifts(rangeShiftEvents),
-                notes);
+                notes, orangeGreenChords);
             return true;
         }
 
@@ -350,7 +352,8 @@ namespace YARG.Core.Chart.Hashing
         }
 
         private static List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> NormalizeDrumNotes(
-            Instrument instrument, List<DrumNote> notes)
+            Instrument instrument, List<DrumNote> notes,
+            out List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords)
         {
             var normalized = new List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)>();
             foreach (var note in notes)
@@ -363,7 +366,50 @@ namespace YARG.Core.Chart.Hashing
                     }
                 }
             }
+
+            orangeGreenChords = instrument == Instrument.FiveLaneDrums ? ProjectFiveLaneChords(normalized) : null;
             return NormalizeNotes(normalized);
+        }
+
+        private static List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? ProjectFiveLaneChords(
+            List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> notes)
+        {
+            List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? chords = null;
+            int i = 0;
+            while (i < notes.Count)
+            {
+                long tick = notes[i].Tick;
+                bool hasOrange = false;
+                int greenIndex = -1;
+                var blueFlags = BTrackNoteFlags.None;
+                do
+                {
+                    var note = notes[i];
+                    switch (note.Type)
+                    {
+                        case BTrackNoteType.BlueDrum:
+                            blueFlags = note.Flags;
+                            break;
+                        case BTrackNoteType.GreenDrum when (note.Flags & BTrackNoteFlags.Cymbal) != 0:
+                            hasOrange = true;
+                            break;
+                        case BTrackNoteType.GreenDrum:
+                            greenIndex = i;
+                            break;
+                    }
+                    i++;
+                } while (i < notes.Count && notes[i].Tick == tick);
+
+                if (hasOrange && greenIndex >= 0)
+                {
+                    // scan-chart projects orange + green onto green cymbal + blue tom.
+                    // Preserve both original toms before same-lane hits are merged. Zero means no blue.
+                    var green = notes[greenIndex];
+                    (chords ??= new()).Add((tick, green.Flags, blueFlags));
+                    notes[greenIndex] = (tick, green.Length, BTrackNoteType.BlueDrum, green.Flags);
+                }
+            }
+            return chords;
         }
 
         private static bool TryMapDrumNote(Instrument instrument, DrumNote note, out BTrackNoteType type, out BTrackNoteFlags flags)
@@ -682,7 +728,8 @@ namespace YARG.Core.Chart.Hashing
             List<(long Tick, long Length, bool IsDouble)> flexLanes,
             List<(long Tick, long Length, bool IsCoda)> drumFreestyles,
             List<(long Tick, long Position, long Size)> rangeShifts,
-            List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> notes)
+            List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> notes,
+            List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords)
         {
             var sections = CreateTimingSections(syncTrack);
 
@@ -732,6 +779,16 @@ namespace YARG.Core.Chart.Hashing
                     writer.Write((uint) note.Type);
                     writer.Write((uint) note.Flags);
                 });
+            if (orangeGreenChords != null)
+            {
+                AddListSection(sections, BTrackSectionId.YargFiveLaneOrangeGreen, orangeGreenChords,
+                    (writer, chord) =>
+                    {
+                        writer.Write(chord.Tick);
+                        writer.Write((uint) chord.Green);
+                        writer.Write((uint) chord.Blue);
+                    });
+            }
 
             return new BTrackHashResult(WriteFileBytes(sections), WriteHashInputBytes(sections));
         }
