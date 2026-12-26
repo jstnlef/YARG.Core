@@ -124,6 +124,16 @@ namespace YARG.Core.Chart
             SyncTrack = new SyncTrack(resolution);
         }
 
+        // Omitted lyrics or other non-playable events can extend the original chart.
+        private readonly uint _scoringEndTick;
+
+        internal SongChart(SyncTrack sync, uint scoringEndTick, bool inclusiveSolos)
+        {
+            SyncTrack = sync;
+            _scoringEndTick = scoringEndTick;
+            SoloSectionLengthIncludesTerminalTick = inclusiveSolos;
+        }
+
         internal SongChart(ISongLoader loader)
         {
             SoloSectionLengthIncludesTerminalTick = loader is MoonSongLoader moon
@@ -315,7 +325,8 @@ namespace YARG.Core.Chart
                 // PartyVocals uses the harmony track when available; falls back to
                 // solo vocals for songs with no harmony parts (effectively HARM1-only).
                 Instrument.Harmony => Harmony,
-                Instrument.PartyVocals => Harmony.Parts[0].NotePhrases.Count > 0 ? Harmony : Vocals,
+                Instrument.PartyVocals => Harmony.Parts.Count > 0 && Harmony.Parts[0].NotePhrases.Count > 0
+                    ? Harmony : Vocals,
                 _ => throw new ArgumentException($"Instrument {instrument} is not a vocals instrument!")
             };
         }
@@ -405,7 +416,7 @@ namespace YARG.Core.Chart
             double VoxMax(IEnumerable<VocalsTrack> tracks)
                 => tracks.Max((track) => track.GetEndTime());
 
-            double totalEndTime = 0;
+            double totalEndTime = _scoringEndTick == 0 ? 0 : SyncTrack.TickToTime(_scoringEndTick);
 
             // Tracks
 
@@ -515,7 +526,7 @@ namespace YARG.Core.Chart
             static uint VoxMax(IEnumerable<VocalsTrack> tracks)
                 => tracks.Max((track) => track.GetLastTick());
 
-            uint totalLastTick = 0;
+            uint totalLastTick = _scoringEndTick;
 
             // Tracks
 

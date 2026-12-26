@@ -74,6 +74,25 @@ public sealed class VocalReplayGoldenTests
         }
     }
 
+    [TestCaseSource(nameof(ScenarioNames))]
+    public void ScoringChartKeepsTheRecordedVocalParts(string name)
+    {
+        var (chart, singers) = Scenario(name);
+        var frames = singers.Select(singer => CreateFrame(singer,
+            chart.GetVocalsTrack(singer.Mode == GameMode.PartyVocals ? singer.Source : singer.Instrument))).ToArray();
+        var info = FixtureReplayInfo();
+        var data = new ReplayData(new(), new(), new(), true, frames, []);
+        var bytes = ScoringChartIO.Serialize(chart);
+        var restored = ScoringChartIO.Deserialize(bytes);
+        var results = ReplayAnalyzer.AnalyzeReplay(restored, info, data, UpdateTimes);
+        var expected = LoadFixture(name).GetProperty("Result").GetProperty("Players");
+        for (int i = 0; i < results.Length; i++)
+        {
+            var stats = VocalGoldenTestSupport.StatsSnapshot((VocalsStats) results[i].ResultStats);
+            Assert.That(JsonElement.DeepEquals(stats, expected[i].GetProperty("Stats")), Is.True);
+        }
+    }
+
     [Test]
     public void ReorderingFixedPartsKeepsEachRecordedVoiceIndependent()
     {
