@@ -659,7 +659,7 @@ namespace YARG.Core.Chart.Hashing
                 .ToList();
         }
 
-        private static uint? FirstCodaTick(List<TextEvent> globalEvents)
+        internal static uint? FirstCodaTick(List<TextEvent> globalEvents)
         {
             uint? codaTick = null;
             foreach (var textEvent in globalEvents)
