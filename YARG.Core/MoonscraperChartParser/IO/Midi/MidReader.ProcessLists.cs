@@ -104,7 +104,6 @@ namespace MoonscraperChartEditor.Song.IO
         // These dictionaries map the text of a MIDI text event to a specific function that processes them
         private static readonly Dictionary<string, ProcessModificationProcessFn> GuitarTextProcessMap = new()
         {
-            { MidIOHelper.ENHANCED_OPENS_TEXT, SwitchToGuitarEnhancedOpensProcessMap },
         };
 
         private static readonly Dictionary<string, ProcessModificationProcessFn> GhlGuitarTextProcessMap = new()
@@ -724,19 +723,6 @@ namespace MoonscraperChartEditor.Song.IO
                     }
                 }
             }
-        }
-
-        private static void SwitchToGuitarEnhancedOpensProcessMap(ref EventProcessParams processParams)
-        {
-            var gameMode = MoonSong.InstrumentToChartGameMode(processParams.instrument);
-            if (gameMode != MoonChart.GameMode.Guitar)
-            {
-                YargLogger.LogFormatWarning("Attempted to apply guitar enhanced opens process map to non-guitar instrument: {0}", processParams.instrument);
-                return;
-            }
-
-            // Switch process map to guitar enhanced opens process map
-            processParams.noteProcessMap = GuitarNoteProcessMap_EnhancedOpens;
         }
 
         private static void SwitchToDrumsVelocityProcessMap(ref EventProcessParams processParams)

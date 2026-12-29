@@ -116,6 +116,47 @@ public class SongEntryScanningTests
     }
 
     [Test]
+    public void ParseMidi_ZeroTrackCountScansAvailableChunks()
+    {
+        var data = WriteMidi(MakeSyncTrack(), MakeNoteTrack("PART BASS", 96), MakeGuitarTrack());
+        data[11] = 0;
+
+        var (result, parts) = ParseMidi(data);
+
+        Assert.That(result.HasValue, Is.True);
+        Assert.That(parts.FiveFretBass.Difficulties, Is.EqualTo(DifficultyMask.Expert));
+        Assert.That(parts.FiveFretGuitar.Difficulties, Is.EqualTo(DifficultyMask.Expert));
+    }
+
+    [TestCase("[enhanced_opens]", true)]
+    [TestCase("Enhanced_Opens", true)]
+    [TestCase("\uFEFF[ENHANCED_OPENS]", false)]
+    [TestCase(" ENHANCED_OPENS", false)]
+    [TestCase("ENHANCED_OPENS", false, 11)]
+    public void EnhancedOpens_ScannerAndLoaderAgree(string marker, bool enabled, int tick = 0)
+    {
+        var guitar = MakeNoteTrack(MidIOHelper.GUITAR_TRACK, 95);
+        var text = new Melanchall.DryWetMidi.Core.TextEvent(marker);
+        if (tick == 0)
+        {
+            guitar.Events.Insert(1, text);
+        }
+        else
+        {
+            text.DeltaTime = tick - guitar.Events[1].DeltaTime;
+            guitar.Events[2].DeltaTime -= text.DeltaTime;
+            guitar.Events.Insert(2, text);
+        }
+        var data = WriteMidi(MakeSyncTrack(), guitar);
+        var (_, parts) = ParseMidi(data);
+        using var stream = new MemoryStream(data);
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, MidFileLoader.LoadMidiFile(stream));
+
+        Assert.That(parts.FiveFretGuitar.IsActive(), Is.EqualTo(enabled));
+        Assert.That(chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Notes.Count, Is.EqualTo(enabled ? 1 : 0));
+    }
+
+    [Test]
     public void ParseMidi_ReadsAnEmptyTrackChunk()
     {
         var data = WriteMidi(MakeSyncTrack(), MakeGuitarTrack()).Concat(EmptyTrackChunk).ToArray();

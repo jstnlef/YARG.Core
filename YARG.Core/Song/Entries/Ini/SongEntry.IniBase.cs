@@ -137,7 +137,7 @@ namespace YARG.Core.Song
                 TuningOffsetCents = _settings.TuningOffsetCents,
                 DrumsType = ParseDrumsType(in _parts),
                 ProDrumsForHash = _settings.ProDrumsForHash,
-                DrumSnapThreshold = _settings.DrumSnapThreshold,
+                BTrackChordSnapThreshold = _settings.BTrackChordSnapThreshold,
                 ChordHopoCancellation = _chartFormat != ChartFormat.Chart
             };
 
@@ -214,7 +214,10 @@ namespace YARG.Core.Song
                 return ScanUltraStar(entry, file, collection, header, duetChart);
             }
 
-            modifiers.Extract("chord_snap_threshold", out entry._settings.DrumSnapThreshold);
+            if (!modifiers.Extract("chord_snap_threshold", out entry._settings.BTrackChordSnapThreshold))
+            {
+                entry._settings.BTrackChordSnapThreshold = ParseSettings.SETTING_DEFAULT;
+            }
             int proDifficulty = modifiers.Extract("diff_drums_real", out int value) ? value : -1;
             ScanExpected<long> resolution;
             if (entry._chartFormat == ChartFormat.Chart)

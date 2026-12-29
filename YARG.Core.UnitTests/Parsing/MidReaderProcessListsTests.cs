@@ -617,25 +617,28 @@ public class MidReaderProcessListsTests
         AssertHasFlag(notes[0], Flags.Tap);
     }
 
-    [Test]
-    public void SysExTapPhrase_IncludesEndTickButNotNextTick()
+    [TestCase(false)]
+    [TestCase(true)]
+    public void SysExTapPhrase_ExcludesEndTickRegardlessOfEventOrder(bool endFirst)
     {
         var green = MidIOHelper.GUITAR_DIFF_START_LOOKUP[Difficulty.Expert];
-        var midi = MakeMidi(MakeTrack(MidIOHelper.GUITAR_TRACK,
+        var track = MakeTrack(MidIOHelper.GUITAR_TRACK,
             PhaseShiftTap(10, start: true),
-            PhaseShiftTap(20, start: false),
-            Note(20, 21, green),
-            Note(21, 30, green)));
+            Note(19, 20, green));
 
-        var song = MidReader.ReadMidi(midi);
+        // Append both events at tick 20 without MakeTrack sorting them by event type.
+        var end = PhaseShiftTap(20, start: false).Event;
+        var note = Note(20, 21, green);
+        track.Events.Add(endFirst ? end : note[0].Event);
+        track.Events.Add(endFirst ? note[0].Event : end);
+        note[1].Event.DeltaTime = 1;
+        track.Events.Add(note[1].Event);
+
+        var song = MidReader.ReadMidi(MakeMidi(track));
         var notes = song.GetChart(MoonInstrument.Guitar, Difficulty.Expert).notes;
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(notes, Has.Count.EqualTo(2));
-            AssertHasFlag(notes[0], Flags.Tap);
-            AssertDoesNotHaveFlag(notes[1], Flags.Tap);
-        }
+        Assert.That(notes, Has.Count.EqualTo(2));
+        AssertHasFlag(notes[0], Flags.Tap);
+        AssertDoesNotHaveFlag(notes[1], Flags.Tap);
     }
 
     [Test]

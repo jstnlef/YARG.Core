@@ -29,6 +29,10 @@ namespace YARG.Core.Chart
         /// </remarks>
         public bool IsInterrupted { get; }
 
+        // A short measure may interrupt an authored signature at its own tick, or
+        // require an extra marker between two authored signatures.
+        internal bool IsGenerated { get; set; }
+
         public TimeSignatureChange(
             uint numerator,
             uint denominator,
@@ -71,7 +75,7 @@ namespace YARG.Core.Chart
                 QuarterNoteCount,
 
                 IsInterrupted
-            );
+            ) { IsGenerated = IsGenerated };
         }
 
         public static uint GetMeasureTickResolution(uint quarterResolution)

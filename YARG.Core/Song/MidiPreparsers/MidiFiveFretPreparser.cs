@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Text;
+using MoonscraperChartEditor.Song.IO;
 using YARG.Core.IO;
 
 namespace YARG.Core.Song
@@ -18,8 +19,6 @@ namespace YARG.Core.Song
         private const int OPEN_NOTE_TYPE = 1;
         private const int SYSEX_ALL_DIFFICULTIES = 0xFF;
         private const int GREEN_INDEX = 1;
-
-        private static readonly byte[][] ENHANCED_STRINGS = new byte[][] { Encoding.ASCII.GetBytes("[ENHANCED_OPENS]"), Encoding.ASCII.GetBytes("ENHANCED_OPENS") };
 
         public static unsafe DifficultyMask Parse(YARGMidiTrack track)
         {
@@ -97,10 +96,12 @@ namespace YARG.Core.Song
                         }
                     }
                 }
-                else if (MidiEventType.Text <= stats.Type && stats.Type <= MidiEventType.Text_EnumLimit)
+                else if (stats.Type == MidiEventType.Text)
                 {
                     var str = track.ExtractTextOrSysEx();
-                    if (str.SequenceEqual(ENHANCED_STRINGS[0]) || str.SequenceEqual(ENHANCED_STRINGS[1]))
+                    int length = MidIOHelper.ENHANCED_OPENS_TEXT.Length;
+                    if ((str.length == length || str.length == length + 2) &&
+                        MidIOHelper.IsEnhancedOpens(str.GetString(Encoding.ASCII)))
                     {
                         for (int diff = 0; diff < MidiPreparser_Constants.NUM_DIFFICULTIES; ++diff)
                         {

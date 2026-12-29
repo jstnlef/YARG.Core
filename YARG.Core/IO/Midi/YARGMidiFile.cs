@@ -62,7 +62,9 @@ namespace YARG.Core.IO
 
         public bool GetNextTrack(out ushort trackNumber, out YARGMidiTrack track)
         {
-            if (_trackNumber == _numTracks || _position == _data.Length)
+            // DryWetMIDI treats a zero count as unspecified. Scan the available chunks too.
+            ushort limit = _numTracks == 0 ? ushort.MaxValue : _numTracks;
+            if (_position == _data.Length || _trackNumber == limit)
             {
                 trackNumber = _trackNumber;
                 track = default;
@@ -70,14 +72,14 @@ namespace YARG.Core.IO
             }
 
             ++_trackNumber;
-            if (_position + TAG_SIZE > _data.Length
+            if (_data.Length - _position < TAG_SIZE
                 || !TRACK_TAG.Matches(_data.ReadonlySlice(_position, TAG_SIZE)))
             {
                 throw new Exception("Midi Track Tag 'MTrk' mismatch");
             }
             _position += TAG_SIZE;
 
-            if (_position + sizeof(int) > _data.Length)
+            if (_data.Length - _position < sizeof(int))
             {
                 throw new EndOfStreamException("End of stream found within midi track");
             }
@@ -89,6 +91,10 @@ namespace YARG.Core.IO
                 (_data[_position + 2] << 8) |
                  _data[_position + 3];
             _position += sizeof(int);
+            if (length < 0 || length > _data.Length - _position)
+            {
+                throw new EndOfStreamException("Invalid MIDI track length");
+            }
             unsafe
             {
                 track = new YARGMidiTrack(_data.Ptr + _position, length);

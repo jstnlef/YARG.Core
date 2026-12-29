@@ -1,6 +1,7 @@
 ﻿// Copyright (c) 2016-2020 Alexander Ong
 // See LICENSE in project root for license information.
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq;
@@ -219,6 +220,14 @@ namespace MoonscraperChartEditor.Song.IO
         // The bracketed versions follow the style of other existing .mid text events.
         public const string CHART_DYNAMICS_TEXT = "ENABLE_CHART_DYNAMICS";
         public const string ENHANCED_OPENS_TEXT = "ENHANCED_OPENS";
+
+        // Match the whole FF 01 payload before normalizing other chart text. Leading
+        // whitespace or a byte-order mark makes this a different event.
+        public static bool IsEnhancedOpens(string text)
+        {
+            return text.Equals(ENHANCED_OPENS_TEXT, StringComparison.OrdinalIgnoreCase) ||
+                text.Equals("[" + ENHANCED_OPENS_TEXT + "]", StringComparison.OrdinalIgnoreCase);
+        }
         public const string STRICT_HAT_PEDAL_STATE = "STRICT_HAT_PEDAL_STATE";
         public const string CENSORSHIP_MARKERS_TEXT = "CENSORSHIP_MARKERS";
 

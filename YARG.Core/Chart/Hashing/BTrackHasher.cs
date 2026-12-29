@@ -126,7 +126,7 @@ namespace YARG.Core.Chart.Hashing
                         return false;
                     }
                     result = WriteBTrack(chart, guitarDifficulty,
-                        NormalizeGuitarNotes(guitarDifficulty.Notes, TryMapFiveFretNote));
+                        NormalizeGuitarNotes(guitarDifficulty, TryMapFiveFretNote));
                     break;
 
                 case Instrument.SixFretGuitar:
@@ -139,7 +139,7 @@ namespace YARG.Core.Chart.Hashing
                         return false;
                     }
                     result = WriteBTrack(chart, sixFretDifficulty,
-                        NormalizeGuitarNotes(sixFretDifficulty.Notes, TryMapSixFretNote));
+                        NormalizeGuitarNotes(sixFretDifficulty, TryMapSixFretNote));
                     break;
 
                 case Instrument.FourLaneDrums:
@@ -363,16 +363,23 @@ namespace YARG.Core.Chart.Hashing
         }
 
         private static List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> NormalizeGuitarNotes(
-            List<GuitarNote> notes, TryMapFret tryMap)
+            InstrumentDifficulty<GuitarNote> track, TryMapFret tryMap)
         {
             var normalized = new List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)>();
-            foreach (var note in notes)
+            GuitarNote? anchor = null;
+            foreach (var note in track.Notes)
             {
+                // Measure from the last unmoved chord. Moved frets inherit its type but keep their own length.
+                if (anchor == null || note.Tick - anchor.Tick >= track.BTrackChordSnapThreshold)
+                {
+                    anchor = note;
+                }
                 foreach (var child in note.AllNotes)
                 {
                     if (tryMap(child, out var type))
                     {
-                        normalized.Add((child.Tick, child.TickLength, type, MapGuitarFlags(child)));
+                        var flags = MapGuitarFlags(anchor == note ? child : anchor);
+                        normalized.Add((anchor.Tick, child.TickLength, type, flags));
                     }
                 }
             }
@@ -907,7 +914,7 @@ namespace YARG.Core.Chart.Hashing
                     writer.Write(tempo.BeatsPerMinute);
                 });
             AddListSection(sections, BTrackSectionId.TimeSignature,
-                GetLastPerTick(syncTrack.TimeSignatures, timeSignature => timeSignature.Tick),
+                GetLastPerTick(syncTrack.TimeSignatures.Where(ts => !ts.IsGenerated), ts => ts.Tick),
                 (writer, timeSignature) =>
                 {
                     writer.Write((long) timeSignature.Tick);
@@ -998,7 +1005,7 @@ namespace YARG.Core.Chart.Hashing
             return stream.ToArray();
         }
 
-        private static List<T> GetLastPerTick<T>(List<T> events, Func<T, uint> getTick)
+        private static List<T> GetLastPerTick<T>(IEnumerable<T> events, Func<T, uint> getTick)
         {
             return events
                 .GroupBy(getTick)

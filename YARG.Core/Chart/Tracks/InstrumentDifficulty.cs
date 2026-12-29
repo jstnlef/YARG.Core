@@ -12,6 +12,7 @@ namespace YARG.Core.Chart
     {
         public Instrument Instrument { get; }
         public Difficulty Difficulty { get; }
+        internal int BTrackChordSnapThreshold { get; set; }
 
         public List<TNote>      Notes            { get; } = new();
         public List<Phrase>     Phrases          { get; } = new();
@@ -57,6 +58,7 @@ namespace YARG.Core.Chart
             : this(other.Instrument, other.Difficulty, other.Notes.DuplicateNotes(), other.Phrases.Duplicate(),
                 other.TextEvents.Duplicate(), other.RangeShiftEvents.Duplicate())
         {
+            BTrackChordSnapThreshold = other.BTrackChordSnapThreshold;
         }
 
         /// <summary>

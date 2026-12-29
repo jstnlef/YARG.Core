@@ -34,13 +34,13 @@ namespace YARG.Core.Chart
         private ParseSettings _settings;
         // .chart format uses inclusive solo phrase boundaries (the note at phrase end tick is inside the solo);
         // .mid format uses exclusive boundaries. Other formats should set this based on their own spec.
-        private bool _inclusiveSoloBoundary;
+        private bool _isDotChart;
 
         // Set only by LoadUltraStar. Gates the ChildNotes slide-child walk in FixLyricLengths,
         // which only UltraStar's flattened pitch-slide chains need (see MoonSongLoader.Vocals.cs).
         private bool _matchSlideChildrenByExactTick;
 
-        public bool SoloSectionLengthIncludesTerminalTick => _inclusiveSoloBoundary;
+        public bool SoloSectionLengthIncludesTerminalTick => _isDotChart;
 
         private GameMode _currentMode;
         private Instrument _currentInstrument;
@@ -81,7 +81,7 @@ namespace YARG.Core.Chart
                 ? ChartReader.ReadFromFile(ref settings, filePath)
                 : MidReader.ReadMidi(ref settings, filePath);
 
-            return new(song, settings) { _inclusiveSoloBoundary = isChart };
+            return new(song, settings) { _isDotChart = isChart };
         }
 
         public static MoonSongLoader LoadMidi(ParseSettings settings, MidiFile midi)
@@ -95,7 +95,7 @@ namespace YARG.Core.Chart
             // Reading from a .chart *file* is handled in LoadSong, and checks the extension
             // This path reads from data already in-memory, which we know is '.chart', so this is hardcoded
             var song = ChartReader.ReadFromText(ref settings, chartText);
-            return new(song, settings)  { _inclusiveSoloBoundary = true };
+            return new(song, settings)  { _isDotChart = true };
         }
 
         public List<TextEvent> LoadGlobalEvents()
@@ -354,15 +354,15 @@ namespace YARG.Core.Chart
                 }
             }
 
-            if (currentPhrases.Solo is { } solo && IsEventInPhrase(moonNote, solo, _inclusiveSoloBoundary))
+            if (currentPhrases.Solo is { } solo && IsEventInPhrase(moonNote, solo, _isDotChart))
             {
                 flags |= NoteFlags.Solo;
-                if (moonNote.PreviousSeperateMoonNote is not { } previous || !IsEventInPhrase(previous, solo, _inclusiveSoloBoundary))
+                if (moonNote.PreviousSeperateMoonNote is not { } previous || !IsEventInPhrase(previous, solo, _isDotChart))
                 {
                     flags |= NoteFlags.SoloStart;
                 }
 
-                if (moonNote.NextSeperateMoonNote is not { } next || !IsEventInPhrase(next, solo, _inclusiveSoloBoundary))
+                if (moonNote.NextSeperateMoonNote is not { } next || !IsEventInPhrase(next, solo, _isDotChart))
                 {
                     flags |= NoteFlags.SoloEnd;
                 }

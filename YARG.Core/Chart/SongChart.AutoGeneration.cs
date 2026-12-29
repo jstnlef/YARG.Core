@@ -731,7 +731,11 @@ namespace YARG.Core.Chart
                     continue;
                 }
 
-                // We have a syntactically valid range shift, so add it to the list
+                // Only the last valid marker per tick applies. Collapse ties before deriving lengths.
+                if (rangeShiftEvents.Count > 0 && rangeShiftEvents[^1].Tick == textEvent.Tick)
+                {
+                    rangeShiftEvents.RemoveAt(rangeShiftEvents.Count - 1);
+                }
                 rangeShiftEvents.Add(new RangeShiftEvent
                 {
                     Time = textEvent.Time,

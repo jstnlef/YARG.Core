@@ -206,6 +206,72 @@ public class ScanChartCompatibilityTests
         Assert.That(result.BTrack, Is.EqualTo(expected.BTrack));
     }
 
+    [TestCase(192)]
+    [TestCase(768)]
+    public void DotChart_OnlyWrittenSignaturesContributeToHash(int nextTick)
+    {
+        var text = ChartText.Chart(ChartText.SongSection(192),
+            ChartText.Section("SyncTrack", "0 = B 120000", "0 = TS 3 ", $"{nextTick} = TS 5 "),
+            ChartText.Section("Events"), ChartText.Section("ExpertSingle", "0 = N 0 0"));
+        var chart = SongChart.FromDotChart(ParseSettings.Default_Chart, text.AsSpan());
+        Assert.That(chart.SyncTrack.TimeSignatures.Any(ts => ts.IsInterrupted), Is.True);
+
+        var ticks = ReadSection(Hash(chart, Instrument.FiveFretGuitar).BTrack, 3, reader =>
+        {
+            var values = new List<long>();
+            var count = reader.ReadUInt32();
+            for (int i = 0; i < count; i++)
+            {
+                values.Add(reader.ReadInt64());
+                reader.ReadUInt32();
+                reader.ReadUInt32();
+            }
+            return values;
+        });
+        Assert.That(ticks, Is.EqualTo(new long[] { 0, nextTick }));
+    }
+
+    [TestCase(-1, 0, 11)]
+    [TestCase(-2, 0, 11)]
+    [TestCase(0, 10, 11)]
+    [TestCase(10, 10, 10)]
+    [TestCase(11, 0, 11)]
+    public void MidiGuitar_TrackHashSnapsFromFirstTickAndPreservesLength(int threshold, int secondTick, int thirdTick)
+    {
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART GUITAR"),
+                NoteOn(0, 96), NoteOff(1, 96), NoteOn(9, 97), NoteOn(1, 98),
+                NoteOff(1, 98), NoteOff(238, 97)))
+        {
+            TimeDivision = new TicksPerQuarterNoteTimeDivision(480),
+        };
+        var settings = ParseSettings.Default_Midi;
+        settings.BTrackChordSnapThreshold = threshold;
+        var chart = SongChart.FromMidi(settings, midi);
+        var hash = Hash(chart, Instrument.FiveFretGuitar);
+        Assert.That(ReadNotes(hash.BTrack), Is.EqualTo(new List<(long, long, uint, uint)>
+        {
+            (0, 0, 2, 1), (secondTick, 240, 3, secondTick == 0 ? 1u : 2u), (thirdTick, 0, 4, 2),
+        }));
+    }
+
+    [Test]
+    public void MidiGuitar_RangeShiftsRequireBracketsAndKeepLastValidMarkerAtTick()
+    {
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART GUITAR"),
+                new Melanchall.DryWetMidi.Core.TextEvent("ld_range_shift 3 1 3"),
+                new Melanchall.DryWetMidi.Core.TextEvent("[ld_range_shift 3 3 3]") { DeltaTime = 100 },
+                new Melanchall.DryWetMidi.Core.TextEvent("[ld_range_shift 3 1 4]"),
+                new Melanchall.DryWetMidi.Core.TextEvent("[ld_range_shift 3 3 5]"),
+                NoteOn(380, 96), NoteOff(1, 96)));
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, midi);
+        var shift = chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).RangeShiftEvents.Single();
+        Assert.That((shift.Tick, shift.Range, shift.Size), Is.EqualTo((100u, 1, 4)));
+    }
+
     // Reference TrackHashes from scan-chart v9. 307200 gives 195.3125 BPM, which rounds up.
     [TestCase(499999, "JuNMNQmSSnOcJ5loj4W1niOlY9vU7MQZK-RtMemomls")]
     [TestCase(500000, "JuNMNQmSSnOcJ5loj4W1niOlY9vU7MQZK-RtMemomls")]

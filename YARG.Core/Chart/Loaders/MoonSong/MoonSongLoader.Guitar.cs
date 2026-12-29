@@ -29,6 +29,17 @@ namespace YARG.Core.Chart
                 { Difficulty.Expert, LoadDifficulty(instrument, Difficulty.Expert, createNote, null, ValidateGuitarPhrase, GuitarFinalPass) },
             };
 
+            // MIDI frets snap at distances below 11 ticks by default. Beginner is a YARG-only track.
+            int threshold = _settings.BTrackChordSnapThreshold;
+            if (threshold < 0)
+            {
+                threshold = _isDotChart ? 0 : 11;
+            }
+            for (var difficulty = Difficulty.Easy; difficulty <= Difficulty.Expert; difficulty++)
+            {
+                difficulties[difficulty].BTrackChordSnapThreshold = threshold;
+            }
+
             var track = new InstrumentTrack<GuitarNote>(instrument, difficulties, GetAnimationTrack(instrument));
 
             return track;

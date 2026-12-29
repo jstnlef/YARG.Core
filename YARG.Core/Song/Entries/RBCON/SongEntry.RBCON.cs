@@ -171,6 +171,7 @@ namespace YARG.Core.Song
             DrumsType = DrumsType.FourLane,
             ProDrumsForHash = _rbIntensities.ProDrums >= 0,
             ChordHopoCancellation = true,
+            BTrackChordSnapThreshold = ParseSettings.SETTING_DEFAULT,
             NoteSnapThreshold = NOTE_SNAP_THRESHOLD
         };
 

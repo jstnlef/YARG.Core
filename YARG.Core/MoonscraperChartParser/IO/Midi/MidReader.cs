@@ -1,6 +1,7 @@
 // Copyright (c) 2016-2020 Alexander Ong
 // See LICENSE in project root for license information.
 
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -12,7 +13,7 @@ using YARG.Core.Parsing;
 
 namespace MoonscraperChartEditor.Song.IO
 {
-    using ActiveNotes = Dictionary<int, (NoteEvent note, long tick, bool dynamics)>;
+    using ActiveNotes = Dictionary<int, (NoteEvent note, long tick, bool modifierEnabled)>;
     using SysExEventQueue = List<(PhaseShiftSysEx sysex, long tick)>;
 
     // Gameplay applies the sustain cutoff and kit conversions before creating DrumNotes.
@@ -107,6 +108,9 @@ namespace MoonscraperChartEditor.Song.IO
             public bool dynamicsAtNoteOn;
 
             public long length => endTick - startTick;
+
+            // The range helpers use inclusive ticks. A zero-length marker covers its start tick.
+            public uint LastCoveredTick => (uint) (endTick > startTick ? endTick - 1 : startTick);
         }
 
         private struct EventProcessParams
@@ -653,8 +657,9 @@ namespace MoonscraperChartEditor.Song.IO
         private static void ProcessNoteEvent(ref EventProcessParams processParams, ActiveNotes activeNotes,
             NoteEvent note, long absoluteTick)
         {
+            var map = processParams.noteProcessMap;
             if (!TryCompleteNote(activeNotes, note, absoluteTick, out var noteStart, out long startTick,
-                out processParams.timedEvent.dynamicsAtNoteOn, processParams.noteProcessMap == DrumsNoteProcessMap_Velocity))
+                out bool enabledAtStart, map == DrumsNoteProcessMap_Velocity || map == GuitarNoteProcessMap_EnhancedOpens))
             {
                 return;
             }
@@ -663,7 +668,13 @@ namespace MoonscraperChartEditor.Song.IO
             processParams.timedEvent.startTick = startTick;
             processParams.timedEvent.endTick = absoluteTick;
 
-            if (processParams.noteProcessMap.TryGetValue(noteStart.NoteNumber, out var processFn) ||
+            // A marker between note-on and note-off cannot turn an earlier note into an open.
+            if (map == GuitarNoteProcessMap_EnhancedOpens && !enabledAtStart)
+            {
+                map = GuitarNoteProcessMap;
+            }
+            processParams.timedEvent.dynamicsAtNoteOn = enabledAtStart && map == DrumsNoteProcessMap_Velocity;
+            if (map.TryGetValue(noteStart.NoteNumber, out var processFn) ||
                 processParams.phraseProcessMap.TryGetValue(noteStart.NoteNumber, out processFn) ||
                 processParams.animationProcessMap.TryGetValue(noteStart.NoteNumber, out processFn))
             {
@@ -675,7 +686,26 @@ namespace MoonscraperChartEditor.Song.IO
         {
             uint tick = (uint)absoluteTick;
 
-            string eventText = TextEvents.NormalizeTextEvent(text.Text, out bool strippedBrackets).ToString();
+            var rawText = text.Text ?? string.Empty;
+            var mode = MoonSong.InstrumentToChartGameMode(processParams.instrument);
+            if (mode == MoonChart.GameMode.Guitar && text is Melanchall.DryWetMidi.Core.TextEvent &&
+                MidIOHelper.IsEnhancedOpens(rawText))
+            {
+                processParams.noteProcessMap = GuitarNoteProcessMap_EnhancedOpens;
+                return;
+            }
+
+            string eventText = TextEvents.NormalizeTextEvent(rawText, out bool strippedBrackets).ToString();
+            if (mode == MoonChart.GameMode.Guitar && eventText.StartsWith("ld_range_shift ", StringComparison.Ordinal))
+            {
+                // MIDI markers require brackets. NormalizeTextEvent also strips arbitrary prefixes and suffixes.
+                var raw = rawText.AsSpan().Trim();
+                if (!strippedBrackets || raw.Length != eventText.Length + 2)
+                {
+                    return;
+                }
+            }
+
             if (processParams.textProcessMap.TryGetValue(eventText, out var processFn))
             {
                 // This text event affects parsing of the .mid file, run its function and don't parse it into the chart
@@ -683,7 +713,7 @@ namespace MoonscraperChartEditor.Song.IO
                 return;
             }
             // No brackets to strip off, on vocals this is most likely a lyric event
-            else if (!strippedBrackets && MoonSong.InstrumentToChartGameMode(processParams.instrument) is MoonChart.GameMode.Vocals)
+            else if (!strippedBrackets && mode == MoonChart.GameMode.Vocals)
             {
                 eventText = TextEvents.LYRIC_PREFIX_WITH_SPACE + eventText;
             }
@@ -691,10 +721,20 @@ namespace MoonscraperChartEditor.Song.IO
             // Copy text event to all difficulties
             foreach (var difficulty in EnumExtensions<MoonSong.Difficulty>.Values)
             {
-                processParams.song.GetChart(processParams.instrument, difficulty).Insert(new MoonText(eventText, tick)
+                var chart = processParams.song.GetChart(processParams.instrument, difficulty);
+                var marker = new MoonText(eventText, tick)
                 {
-                    hasLeadingSpace = text.Text.Length > 0 && char.IsWhiteSpace(text.Text[0])
-                });
+                    hasLeadingSpace = rawText.Length > 0 && char.IsWhiteSpace(rawText[0])
+                };
+                if (mode == MoonChart.GameMode.Guitar)
+                {
+                    // MIDI events arrive in file order. Sorting ties by text would change the last range shift.
+                    chart.Add(marker);
+                }
+                else
+                {
+                    chart.Insert(marker);
+                }
             }
         }
 
@@ -745,14 +785,14 @@ namespace MoonscraperChartEditor.Song.IO
         }
 
         private static bool TryCompleteNote(ActiveNotes activeNotes, NoteEvent note, long tick,
-            [NotNullWhen(true)] out NoteEvent? noteStart, out long startTick, out bool dynamics, bool dynamicsEnabled = false)
+            [NotNullWhen(true)] out NoteEvent? noteStart, out long startTick, out bool enabledAtStart, bool modifierEnabled = false)
         {
-            dynamics = false;
+            enabledAtStart = false;
             // MIDI note numbers use seven bits. Each channel can hold the same pitch independently.
             int key = ((byte) note.Channel << 7) | (byte) note.NoteNumber;
             if (note.EventType == MidiEventType.NoteOn)
             {
-                if (!activeNotes.TryAdd(key, (note, tick, dynamicsEnabled)))
+                if (!activeNotes.TryAdd(key, (note, tick, modifierEnabled)))
                 {
                     YargLogger.LogFormatDebug("Found duplicate note on at tick {0}!", tick);
                 }
@@ -761,7 +801,7 @@ namespace MoonscraperChartEditor.Song.IO
             {
                 if (activeNotes.Remove(key, out var start))
                 {
-                    (noteStart, startTick, dynamics) = start;
+                    (noteStart, startTick, enabledAtStart) = start;
                     return true;
                 }
 
@@ -900,10 +940,7 @@ namespace MoonscraperChartEditor.Song.IO
         {
             var timedEvent = eventProcessParams.timedEvent;
             uint startTick = (uint)timedEvent.startTick;
-            uint endTick = (uint)timedEvent.endTick;
-            // Exclude the last tick of the phrase
-            if (endTick > startTick)
-                --endTick;
+            uint endTick = timedEvent.LastCoveredTick;
 
             // Delay the actual processing once all the notes are actually in
             eventProcessParams.forcingProcessList.Add((ref EventProcessParams processParams) =>
@@ -987,10 +1024,7 @@ namespace MoonscraperChartEditor.Song.IO
         {
             var timedEvent = eventProcessParams.timedEvent;
             uint startTick = (uint)timedEvent.startTick;
-            uint endTick = (uint)timedEvent.endTick;
-            // Exclude the last tick of the phrase
-            if (endTick > startTick)
-                --endTick;
+            uint endTick = timedEvent.LastCoveredTick;
 
             // Delay the actual processing once all the notes are actually in
             eventProcessParams.forcingProcessList.Add((ref EventProcessParams processParams) =>
@@ -1060,9 +1094,8 @@ namespace MoonscraperChartEditor.Song.IO
                 return;
             }
 
-            // Phase Shift SysEx tap phrases include notes on the end tick.
             uint startTick = (uint)timedEvent.startTick;
-            uint endTick = (uint)timedEvent.endTick;
+            uint endTick = timedEvent.LastCoveredTick;
 
             if (startEvent.difficulty == PhaseShiftSysEx.Difficulty.All)
             {
@@ -1095,10 +1128,7 @@ namespace MoonscraperChartEditor.Song.IO
             }
 
             uint startTick = (uint)timedEvent.startTick;
-            uint endTick = (uint)timedEvent.endTick;
-            // Open note phrases *do* exclude the last tick, based on both Phase Shift and Clone Hero
-            if (endTick > startTick)
-                --endTick;
+            uint endTick = timedEvent.LastCoveredTick;
 
             if (startEvent.difficulty == PhaseShiftSysEx.Difficulty.All)
             {

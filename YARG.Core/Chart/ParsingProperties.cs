@@ -42,6 +42,7 @@ namespace YARG.Core.Chart
             SustainCutoffThreshold = SETTING_DEFAULT,
             ChordHopoCancellation = false,
             StarPowerNote = SETTING_DEFAULT,
+            BTrackChordSnapThreshold = SETTING_DEFAULT,
             NoteSnapThreshold = 0,
             TuningOffsetCents = 0,
         };
@@ -64,6 +65,7 @@ namespace YARG.Core.Chart
             SustainCutoffThreshold = SETTING_DEFAULT,
             ChordHopoCancellation = false,
             StarPowerNote = 116,
+            BTrackChordSnapThreshold = SETTING_DEFAULT,
             NoteSnapThreshold = 0,
             TuningOffsetCents = 0,
         };
@@ -89,7 +91,12 @@ namespace YARG.Core.Chart
         public long HopoThreshold;
 
         internal bool ProDrumsForHash;
-        internal int DrumSnapThreshold;
+
+        /// <summary>
+        /// Exclusive chord_snap_threshold for BTrack. Negative values use the format default.
+        /// Gameplay uses the inclusive <see cref="NoteSnapThreshold"/>.
+        /// </summary>
+        public int BTrackChordSnapThreshold;
 
         /// <summary>
         /// Skip marking single notes after chords as HOPOs

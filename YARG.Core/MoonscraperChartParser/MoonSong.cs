@@ -196,7 +196,7 @@ namespace MoonscraperChartEditor.Song
                         newQuarterNoteCount,
 
                         interrupted: true
-                    );
+                    ) { IsGenerated = newTick != previousTimesig.Tick };
                     AddSyncEvent(syncTrack.TimeSignatures, previousTimesig);
 
                     measureTick = newMeasureTick + syncTrack.MeasureResolution;

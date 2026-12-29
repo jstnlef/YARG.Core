@@ -85,7 +85,7 @@ namespace YARG.Core.Chart
                     // Resolve same-tick kick pairs before snapping adjacent chords together.
                     if (!hit.DoubleKick || !HasNormalKick(note))
                     {
-                        AddDrumHit(hits, hit, _settings.DrumSnapThreshold);
+                        AddDrumHit(hits, hit, _settings.BTrackChordSnapThreshold);
                     }
                 }
             }
