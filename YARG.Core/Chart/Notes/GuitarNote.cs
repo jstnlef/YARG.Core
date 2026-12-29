@@ -10,6 +10,10 @@ namespace YARG.Core.Chart
 
         public int Fret         { get; set; }
 
+        // Gameplay can replace a snapped fret's length with the parent chord's length.
+        // Canonical BTrack moves the start tick but keeps the individual fret's duration.
+        internal uint AuthoredTickLength { get; }
+
         // NOTE MASK BIT ASSIGNMENTS
         // INDEX | 5L (Guitar & Keys) | 6F
         // ------|--------------------|-----------
@@ -75,6 +79,7 @@ namespace YARG.Core.Chart
             double time, double timeLength, uint tick, uint tickLength)
             : base(flags, time, timeLength, tick, tickLength)
         {
+            AuthoredTickLength = tickLength;
             Fret = fret;
             Type = noteType;
 
@@ -86,6 +91,7 @@ namespace YARG.Core.Chart
 
         public GuitarNote(GuitarNote other) : base(other)
         {
+            AuthoredTickLength = other.AuthoredTickLength;
             Fret = other.Fret;
             Type = other.Type;
 

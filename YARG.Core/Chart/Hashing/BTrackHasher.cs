@@ -161,7 +161,8 @@ namespace YARG.Core.Chart.Hashing
                         return false;
                     }
 
-                    var frets = NormalizeGuitarNotes(part, sixFret ? TryMapSixFretNote : TryMapFiveFretNote);
+                    var frets = NormalizeGuitarNotes(part, sixFret ? TryMapSixFretNote : TryMapFiveFretNote,
+                        useAuthoredLengths: !includeExtensions);
                     result = WriteBTrack(chart, part, frets, includeExtensions: includeExtensions);
                     break;
 
@@ -390,7 +391,7 @@ namespace YARG.Core.Chart.Hashing
         }
 
         private static List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> NormalizeGuitarNotes(
-            InstrumentDifficulty<GuitarNote> track, TryMapFret tryMap)
+            InstrumentDifficulty<GuitarNote> track, TryMapFret tryMap, bool useAuthoredLengths)
         {
             var normalized = new List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)>();
             GuitarNote? anchor = null;
@@ -406,7 +407,8 @@ namespace YARG.Core.Chart.Hashing
                     if (tryMap(child, out var type))
                     {
                         var flags = MapGuitarFlags(anchor == note ? child : anchor);
-                        normalized.Add((anchor.Tick, child.TickLength, type, flags));
+                        uint length = useAuthoredLengths ? child.AuthoredTickLength : child.TickLength;
+                        normalized.Add((anchor.Tick, length, type, flags));
                     }
                 }
             }

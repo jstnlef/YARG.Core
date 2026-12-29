@@ -307,6 +307,33 @@ public class ScanChartCompatibilityTests
     }
 
     [Test]
+    public void MidiGuitar_GameplaySnapKeepsAuthoredLengthsForCanonicalHash()
+    {
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART GUITAR"),
+                NoteOn(0, 96), NoteOn(1, 97), NoteOff(239, 96), NoteOff(0, 97)))
+        {
+            TimeDivision = new TicksPerQuarterNoteTimeDivision(480),
+        };
+        var settings = ParseSettings.Default_Midi;
+        settings.NoteSnapThreshold = 10;
+        var chart = SongChart.FromMidi(settings, midi);
+
+        // RB CON gameplay treats the pair as one sustain ending at tick 240.
+        var chord = chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Notes.Single();
+        Assert.That(chord.IsDisjoint, Is.False);
+        Assert.That(chord.ChildNotes.Single().TickLength, Is.EqualTo(240));
+        Assert.That(ReadNotes(Hash(chart, Instrument.FiveFretGuitar).BTrack).Select(n => n.Length),
+            Is.EqualTo(new long[] { 240, 240 }));
+
+        Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(chart, Instrument.FiveFretGuitar,
+            Difficulty.Expert, out var canonical), Is.True);
+        Assert.That(ReadNotes(canonical.BTrack).Select(n => (n.Tick, n.Length)),
+            Is.EqualTo(new[] { (0L, 240L), (0L, 239L) }));
+    }
+
+    [Test]
     public void MidiGuitar_RangeShiftsRequireBracketsAndKeepLastValidMarkerAtTick()
     {
         var midi = new MidiFile(
