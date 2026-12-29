@@ -19,6 +19,9 @@ namespace YARG.Core.Song
             TuningOffsetCents = 0
         };
 
+        internal bool ProDrumsForHash;
+        internal int DrumSnapThreshold;
+
         public long HopoThreshold;
         public long SustainCutoffThreshold;
         public int OverdiveMidiNote;
@@ -479,6 +482,8 @@ namespace YARG.Core.Song
             stream.Write(_settings.SustainCutoffThreshold, Endianness.Little);
             stream.Write(_settings.OverdiveMidiNote, Endianness.Little);
             stream.Write(_settings.TuningOffsetCents, Endianness.Little);
+            stream.Write(_settings.ProDrumsForHash);
+            stream.Write(_settings.DrumSnapThreshold, Endianness.Little);
 
             stream.Write(_lastModifiedTime.ToBinary(), Endianness.Little);
         }
@@ -590,6 +595,8 @@ namespace YARG.Core.Song
             _settings.SustainCutoffThreshold = stream.Read<long>(Endianness.Little);
             _settings.OverdiveMidiNote = stream.Read<int>(Endianness.Little);
             _settings.TuningOffsetCents = stream.Read<int>(Endianness.Little);
+            _settings.ProDrumsForHash = stream.ReadBoolean();
+            _settings.DrumSnapThreshold = stream.Read<int>(Endianness.Little);
 
             _lastModifiedTime = DateTime.FromBinary(stream.Read<long>(Endianness.Little));
 

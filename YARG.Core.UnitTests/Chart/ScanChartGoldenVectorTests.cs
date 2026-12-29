@@ -122,13 +122,31 @@ public class ScanChartGoldenVectorTests
     }
 
     [Test]
-    public void SourceVectors_MatchPhysicalTracksAndHashes()
+    public void DrumSourceVectors_MatchCanonicalPhysicalTracksAndHashes()
+    {
+        CheckSources(drums: true, expectedCount: 75);
+    }
+
+    [Test]
+    public void OtherSourceVectors_MatchPhysicalTracksAndHashes()
+    {
+        CheckSources(drums: false, expectedCount: 36);
+    }
+
+    private void CheckSources(bool drums, int expectedCount)
     {
         var mismatches = new List<string>();
         int count = 0;
         foreach (var vector in Vectors)
         {
             if (vector.GetProperty("kind").GetString() != "source-accepted")
+            {
+                continue;
+            }
+
+            var target = vector.GetProperty("target");
+            string part = target.GetProperty("instrument").GetString()!;
+            if ((part == "drums") != drums)
             {
                 continue;
             }
@@ -142,10 +160,13 @@ public class ScanChartGoldenVectorTests
                 File.Copy(Artifact(vector, "source"), Path.Combine(directory.FullName, $"notes.{format}"));
                 WriteSongIni(directory.FullName, vector.GetProperty("modifiers"));
                 var entry = SongEntry.LoadChartOnly(directory.FullName);
-                var target = vector.GetProperty("target");
-                var instrument = MapInstrument(entry, target.GetProperty("instrument").GetString()!);
+                var instrument = MapInstrument(entry, part);
                 var difficulty = Enum.Parse<Difficulty>(target.GetProperty("difficulty").GetString()!, true);
-                if (!entry.TryGetBTrackHash(instrument, difficulty, out var result))
+                var chart = entry.LoadChart()!;
+                bool found = drums
+                    ? BTrackHasher.TryCalculateCanonicalDrumTrackHash(chart, difficulty, out var result)
+                    : entry.TryGetBTrackHash(chart, instrument, difficulty, out result);
+                if (!found)
                 {
                     mismatches.Add($"{id}: no {instrument}/{difficulty} track");
                     continue;
@@ -153,6 +174,14 @@ public class ScanChartGoldenVectorTests
 
                 var expected = vector.GetProperty("expected");
                 var physical = File.ReadAllBytes(Artifact(expected, "physicalBTrack"));
+                if (drums)
+                {
+                    Assert.That(entry.TryGetBTrackHash(chart, instrument, difficulty, out var gameTrack), Is.True, id);
+                    if (instrument != Instrument.FiveLaneDrums)
+                    {
+                        Assert.That(gameTrack.Hash, Is.EqualTo(result.Hash), id);
+                    }
+                }
                 bool sameBytes = result.BTrack.AsSpan().SequenceEqual(physical);
                 bool sameHash = result.Hash == expected.GetProperty("trackHash").GetString();
                 if (!sameBytes || !sameHash)
@@ -176,7 +205,7 @@ public class ScanChartGoldenVectorTests
             }
         }
 
-        Assert.That(count, Is.EqualTo(111));
+        Assert.That(count, Is.EqualTo(expectedCount));
         Assert.That(mismatches, Is.Empty, $"{mismatches.Count}/{count} source mismatches\n{string.Join("\n", mismatches)}");
     }
 

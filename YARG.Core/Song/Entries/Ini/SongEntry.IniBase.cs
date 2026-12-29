@@ -136,6 +136,8 @@ namespace YARG.Core.Song
                 StarPowerNote = _settings.OverdiveMidiNote,
                 TuningOffsetCents = _settings.TuningOffsetCents,
                 DrumsType = ParseDrumsType(in _parts),
+                ProDrumsForHash = _settings.ProDrumsForHash,
+                DrumSnapThreshold = _settings.DrumSnapThreshold,
                 ChordHopoCancellation = _chartFormat != ChartFormat.Chart
             };
 
@@ -212,6 +214,8 @@ namespace YARG.Core.Song
                 return ScanUltraStar(entry, file, collection, header, duetChart);
             }
 
+            modifiers.Extract("chord_snap_threshold", out entry._settings.DrumSnapThreshold);
+            int proDifficulty = modifiers.Extract("diff_drums_real", out int value) ? value : -1;
             ScanExpected<long> resolution;
             if (entry._chartFormat == ChartFormat.Chart)
             {
@@ -237,7 +241,15 @@ namespace YARG.Core.Song
             }
             else // if (chartType == ChartType.Mid || chartType == ChartType.Midi) // Uncomment for any future file type
             {
-                resolution = ParseDotMidi(file, modifiers, ref entry._parts, ref drums_type);
+                // YARG defaults to a playable pro kit. BTrack requires explicit pro metadata or a covering tom marker.
+                bool specified = modifiers.Extract("pro_drums", out bool proDrums);
+                entry._settings.ProDrumsForHash = specified ? proDrums : proDifficulty >= 0;
+                if (drums_type != DrumsType.FiveLane && (!specified || proDrums))
+                {
+                    drums_type |= DrumsType.ProDrums;
+                    drums_type &= ~DrumsType.FourLane;
+                }
+                resolution = ParseMidi(file, ref entry._parts, ref drums_type);
             }
 
             if (!resolution)
@@ -257,7 +269,7 @@ namespace YARG.Core.Song
             }
 
             SongMetadata.FillFromIni(ref entry._metadata, modifiers);
-            SetIntensities(modifiers, ref entry._parts);
+            SetIntensities(modifiers, ref entry._parts, proDifficulty);
 
             (entry._parsedYear, entry._yearAsNumber) = ParseYear(entry._metadata.Year);
             entry._hash = HashWrapper.Hash(file.ReadOnlySpan);
@@ -447,17 +459,6 @@ namespace YARG.Core.Song
                 }
             }
             return resolution;
-        }
-
-        private static ScanExpected<long> ParseDotMidi(FixedArray<byte> file, IniModifierCollection modifiers, ref AvailableParts parts, ref DrumsType drumsType)
-        {
-            if (drumsType != DrumsType.FiveLane && (!modifiers.Extract("pro_drums", out bool proDrums) || proDrums))
-            {
-                // .mid's default state when the value isn't provided is ProDrums, differing with .chart
-                drumsType |= DrumsType.ProDrums;
-                drumsType &= ~DrumsType.FourLane;
-            }
-            return ParseMidi(file, ref parts, ref drumsType);
         }
 
         /// <returns>Whether the track was fully traversed</returns>
@@ -760,7 +761,7 @@ namespace YARG.Core.Song
             return HashWrapper.Hash(combined);
         }
 
-        private static void SetIntensities(IniModifierCollection modifiers, ref AvailableParts parts)
+        private static void SetIntensities(IniModifierCollection modifiers, ref AvailableParts parts, int proDifficulty)
         {
             if (modifiers.Extract("diff_band", out int intensity))
             {
@@ -829,10 +830,10 @@ namespace YARG.Core.Song
                 parts.EliteDrums.Intensity = (sbyte) intensity;
             }
 
-            if (modifiers.Extract("diff_drums_real", out intensity) && intensity != -1)
+            if (proDifficulty != -1)
             {
-                parts.ProDrums.Intensity = (sbyte) intensity;
-                parts.EliteDrums.Intensity = (sbyte) intensity;
+                parts.ProDrums.Intensity = (sbyte) proDifficulty;
+                parts.EliteDrums.Intensity = (sbyte) proDifficulty;
                 if (parts.FourLaneDrums.Intensity == -1)
                 {
                     parts.FourLaneDrums.Intensity = parts.ProDrums.Intensity;

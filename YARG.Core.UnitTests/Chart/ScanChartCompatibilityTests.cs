@@ -131,6 +131,64 @@ public class ScanChartCompatibilityTests
     }
 
     [Test]
+    public void DrumTrackHash_PreservesWrittenPadsLengthsAndKicksAcrossKits()
+    {
+        var text = ChartText.Chart(ChartText.SongSection(), ChartText.SyncSection(), ChartText.Section("Events"),
+            ChartText.Section("ExpertDrums", "0 = E [mix 3 drums0d]", "0 = N 1 120", "192 = N 32 0",
+                "384 = E [mix 3 drums0dnoflip]", "384 = N 2 0", "384 = N 66 0",
+                "576 = N 32 240", "576 = N 0 120"));
+        var chart = SongChart.FromDotChart(ParseSettings.Default_Chart, text.AsSpan());
+        var playable = chart.ProDrums.GetDifficulty(Difficulty.Expert).Notes;
+        Assert.That(playable[0].Pad, Is.EqualTo((int) FourLaneDrumPad.YellowCymbal));
+        Assert.That(playable[0].TickLength, Is.Zero);
+        Assert.That(playable.Any(n => n.Tick == 192), Is.False);
+
+        Assert.That(BTrackHasher.TryCalculateCanonicalDrumTrackHash(chart, Difficulty.Expert, out var track), Is.True);
+        Assert.That(ReadNotes(track.BTrack), Is.EqualTo(new List<(long, long, uint, uint)>
+        {
+            (0, 120, 14, 144), (192, 0, 13, 8), (384, 0, 15, 96), (576, 120, 13, 0),
+        }));
+        Assert.That(Hash(chart, Instrument.FourLaneDrums).Hash, Is.EqualTo(track.Hash));
+        Assert.That(Hash(chart, Instrument.ProDrums, Difficulty.ExpertPlus).Hash, Is.EqualTo(track.Hash));
+    }
+
+    [Test]
+    public void FiveLaneDrums_CanonicalTrackMatchesScanChartWhileGameKeepsOriginalChord()
+    {
+        var text = ChartText.Chart(ChartText.SongSection(), ChartText.SyncSection(), ChartText.Section("Events"),
+            ChartText.Section("ExpertDrums", "0 = N 0 0", "0 = N 1 0", "192 = N 2 0", "384 = N 3 0",
+                "576 = N 4 0", "768 = N 5 0", "960 = N 4 0", "960 = N 5 0"));
+        var settings = ParseSettings.Default_Chart;
+        settings.DrumsType = DrumsType.FiveLane;
+        var chart = SongChart.FromDotChart(settings, text.AsSpan());
+        Assert.That(BTrackHasher.TryCalculateCanonicalDrumTrackHash(chart, Difficulty.Expert, out var canonical), Is.True);
+        Assert.That(canonical.Hash, Is.EqualTo("BQlX-mCO2HpXu2cwbn9dLMU0tPZPUjU5dZd4RlB-RD8"));
+        var game = Hash(chart, Instrument.FiveLaneDrums);
+        Assert.That(ReadNotes(game.BTrack), Is.EqualTo(ReadNotes(canonical.BTrack)));
+        Assert.That(ReadSectionIds(game.BTrack), Does.Contain(0x59410201ul));
+        Assert.That(game.Hash, Is.Not.EqualTo(canonical.Hash));
+    }
+
+    [Test]
+    public void MidiDrums_TomLookbackUsesRawDurationBeforeCutoff()
+    {
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART DRUMS"),
+                NoteOn(0, 98), NoteOn(9, 110), NoteOff(1, 98), NoteOff(1, 110),
+                NoteOn(469, 98), NoteOff(9, 98), NoteOn(0, 110), NoteOff(1, 110),
+                NoteOn(470, 98), NoteOn(10, 110), NoteOff(1, 98), NoteOff(1, 110)))
+        {
+            TimeDivision = new TicksPerQuarterNoteTimeDivision(480),
+        };
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, midi);
+        Assert.That(ReadNotes(Hash(chart, Instrument.ProDrums).BTrack), Is.EqualTo(new List<(long, long, uint, uint)>
+        {
+            (0, 0, 15, 16), (480, 0, 15, 32), (960, 0, 15, 32),
+        }));
+    }
+
+    [Test]
     public void DotChartGuitar_OnlyOmittedRangeSizeUsesDifficultyDefault()
     {
         var result = CalculateDotChartHash("ExpertSingle", Instrument.FiveFretGuitar,

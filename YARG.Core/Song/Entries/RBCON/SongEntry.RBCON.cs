@@ -169,6 +169,7 @@ namespace YARG.Core.Song
             StarPowerNote = _settings.OverdiveMidiNote,
             TuningOffsetCents = _settings.TuningOffsetCents,
             DrumsType = DrumsType.FourLane,
+            ProDrumsForHash = _rbIntensities.ProDrums >= 0,
             ChordHopoCancellation = true,
             NoteSnapThreshold = NOTE_SNAP_THRESHOLD
         };

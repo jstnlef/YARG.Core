@@ -12,8 +12,29 @@ using YARG.Core.Parsing;
 
 namespace MoonscraperChartEditor.Song.IO
 {
-    using ActiveNotes = Dictionary<int, (NoteEvent note, long tick)>;
+    using ActiveNotes = Dictionary<int, (NoteEvent note, long tick, bool dynamics)>;
     using SysExEventQueue = List<(PhaseShiftSysEx sysex, long tick)>;
+
+    // Gameplay applies the sustain cutoff and kit conversions before creating DrumNotes.
+    // Keep the authored MIDI data through marker processing and the BTrack projection.
+    internal sealed class MidiDrumNote : MoonNote
+    {
+        public readonly uint RawLength;
+        public uint WrittenLength;
+        public bool Tom;
+        public bool Double;
+        public readonly bool Dynamics;
+
+        public MidiDrumNote(uint tick, int pad, uint length, Flags flags, uint rawLength, bool dynamics)
+            : base(tick, pad, length, flags)
+        {
+            RawLength = rawLength;
+            Tom = drumPad == DrumPad.Green; // MIDI 101 (and lower difficulties) stays a tom even when moved to blue.
+            WrittenLength = length;
+            Double = (flags & Flags.DoubleKick) != 0;
+            Dynamics = dynamics;
+        }
+    }
 
     internal static partial class MidReader
     {
@@ -83,6 +104,7 @@ namespace MoonscraperChartEditor.Song.IO
             public MidiEvent midiEvent;
             public long startTick;
             public long endTick;
+            public bool dynamicsAtNoteOn;
 
             public long length => endTick - startTick;
         }
@@ -427,7 +449,7 @@ namespace MoonscraperChartEditor.Song.IO
 
                 if (trackEvent is NoteEvent note)
                 {
-                    if (TryCompleteNote(activeNotes, note, absoluteTime, out var noteStart, out long startTick))
+                    if (TryCompleteNote(activeNotes, note, absoluteTime, out var noteStart, out long startTick, out _))
                     {
                         // Turn note into event data
                         if (!MidIOHelper.VENUE_NOTE_LOOKUP.TryGetValue((byte)noteStart.NoteNumber, out var eventData))
@@ -631,7 +653,8 @@ namespace MoonscraperChartEditor.Song.IO
         private static void ProcessNoteEvent(ref EventProcessParams processParams, ActiveNotes activeNotes,
             NoteEvent note, long absoluteTick)
         {
-            if (!TryCompleteNote(activeNotes, note, absoluteTick, out var noteStart, out long startTick))
+            if (!TryCompleteNote(activeNotes, note, absoluteTick, out var noteStart, out long startTick,
+                out processParams.timedEvent.dynamicsAtNoteOn, processParams.noteProcessMap == DrumsNoteProcessMap_Velocity))
             {
                 return;
             }
@@ -668,7 +691,10 @@ namespace MoonscraperChartEditor.Song.IO
             // Copy text event to all difficulties
             foreach (var difficulty in EnumExtensions<MoonSong.Difficulty>.Values)
             {
-                processParams.song.GetChart(processParams.instrument, difficulty).Insert(new MoonText(eventText, tick));
+                processParams.song.GetChart(processParams.instrument, difficulty).Insert(new MoonText(eventText, tick)
+                {
+                    hasLeadingSpace = text.Text.Length > 0 && char.IsWhiteSpace(text.Text[0])
+                });
             }
         }
 
@@ -719,13 +745,14 @@ namespace MoonscraperChartEditor.Song.IO
         }
 
         private static bool TryCompleteNote(ActiveNotes activeNotes, NoteEvent note, long tick,
-            [NotNullWhen(true)] out NoteEvent? noteStart, out long startTick)
+            [NotNullWhen(true)] out NoteEvent? noteStart, out long startTick, out bool dynamics, bool dynamicsEnabled = false)
         {
+            dynamics = false;
             // MIDI note numbers use seven bits. Each channel can hold the same pitch independently.
             int key = ((byte) note.Channel << 7) | (byte) note.NoteNumber;
             if (note.EventType == MidiEventType.NoteOn)
             {
-                if (!activeNotes.TryAdd(key, (note, tick)))
+                if (!activeNotes.TryAdd(key, (note, tick, dynamicsEnabled)))
                 {
                     YargLogger.LogFormatDebug("Found duplicate note on at tick {0}!", tick);
                 }
@@ -734,7 +761,7 @@ namespace MoonscraperChartEditor.Song.IO
             {
                 if (activeNotes.Remove(key, out var start))
                 {
-                    (noteStart, startTick) = start;
+                    (noteStart, startTick, dynamics) = start;
                     return true;
                 }
 
@@ -792,11 +819,21 @@ namespace MoonscraperChartEditor.Song.IO
                 sus = 0;
             }
 
-            var newMoonNote = new MoonNote(tick, ingameFret, sus, defaultFlags);
+            var newMoonNote = eventProcessParams.instrument == MoonSong.MoonInstrument.Drums
+                ? new MidiDrumNote(tick, ingameFret, sus, defaultFlags, (uint) timedEvent.length, timedEvent.dynamicsAtNoteOn)
+                : new MoonNote(tick, ingameFret, sus, defaultFlags);
             if (chart.notes.Capacity == 0)
+            {
                 chart.notes.Capacity = 5000;
+            }
 
-            MoonObjectHelper.OrderedInsertFromBack(newMoonNote, chart.notes);
+            int index = MoonObjectHelper.OrderedInsertFromBack(newMoonNote, chart.notes);
+            // MIDI notes arrive in note-off order. A normal kick wins even when it ends last.
+            if (newMoonNote is MidiDrumNote { Double: false } && chart.notes[index] is MidiDrumNote { Double: true } kick)
+            {
+                kick.Double = false;
+                kick.WrittenLength = sus;
+            }
         }
 
         private static void ProcessNoteOnEventAsAnimation(ref EventProcessParams eventProcessParams, MoonSong.Difficulty diff, int noteNumber)
@@ -974,17 +1011,22 @@ namespace MoonscraperChartEditor.Song.IO
                 ? startTick - noteSnapThreshold
                 : startTick;
 
+            // BTrack looks back up to nine ticks for held notes, independently of gameplay chord snapping.
+            uint tomStart = startTick > 9 ? startTick - 9 : 0;
+            uint searchStart = flags == MoonNote.Flags.ProDrums_Cymbal && tomStart < lookbackStart
+                ? tomStart : lookbackStart;
             foreach (var difficulty in EnumExtensions<MoonSong.Difficulty>.Values)
             {
                 var chart = song.GetChart(instrument, difficulty);
 
-                MoonObjectHelper.GetRange(chart.notes, lookbackStart, endTick, out int index, out int length);
+                MoonObjectHelper.GetRange(chart.notes, searchStart, endTick, out int index, out int length);
 
                 // Any pad (even a kick) inside a tom marker makes the track pro. The last
                 // matching note tells us whether the range extends past the snap lookback.
                 if (flags == MoonNote.Flags.ProDrums_Cymbal && length > 0 && chart.notes[index + length - 1].tick >= startTick)
                 {
                     eventProcessParams.tomMarker = true;
+                    eventProcessParams.settings.ProDrumsForHash = true;
                 }
 
                 for (int i = index; i < index + length; ++i)
@@ -993,8 +1035,16 @@ namespace MoonscraperChartEditor.Song.IO
 
                     if (individualNoteSpecifier < 0 || note.rawNote == individualNoteSpecifier)
                     {
-                        // Toggle flag
-                        note.flags ^= flags;
+                        if (flags == MoonNote.Flags.ProDrums_Cymbal && note is MidiDrumNote drum &&
+                            (note.tick >= startTick || (note.tick >= tomStart && drum.RawLength > startTick - note.tick)))
+                        {
+                            drum.Tom = true;
+                            eventProcessParams.settings.ProDrumsForHash = true;
+                        }
+                        if (note.tick >= lookbackStart)
+                        {
+                            note.flags ^= flags;
+                        }
                     }
                 }
             }

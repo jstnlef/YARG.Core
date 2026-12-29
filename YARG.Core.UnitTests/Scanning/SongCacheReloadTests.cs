@@ -1,10 +1,13 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using Melanchall.DryWetMidi.Common;
+using Melanchall.DryWetMidi.Core;
 using NUnit.Framework;
 using YARG.Core.Extensions;
 using YARG.Core.Song;
 using YARG.Core.Song.Cache;
+using YARG.Core.UnitTests.Audio;
 using YARG.Core.UnitTests.Song;
 
 namespace YARG.Core.UnitTests.Scanning;
@@ -40,6 +43,34 @@ public class SongCacheReloadTests
         Assert.That(Scan(quick: true).Single().VocalScrollSpeedScalingFactor, Is.EqualTo(expected));
         Assert.That(CacheHandler.Progress.Stage, Is.EqualTo(ScanStage.LoadingCache));
         Assert.That(Scan(quick: false).Single().VocalScrollSpeedScalingFactor, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void DrumHashSettings_SurviveReopeningCache()
+    {
+        var song = Directory.CreateDirectory(Path.Combine(_root, "library", "drums")).FullName;
+        File.WriteAllText(Path.Combine(song, "song.ini"),
+            "[song]\nname = Drums\nartist = Test\nsong_length = 2000\nchord_snap_threshold = 2\ndiff_drums_real = 3\n");
+        File.WriteAllBytes(Path.Combine(song, "song.wav"), TestAudioFiles.Wav(2));
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART DRUMS"),
+                new NoteOnEvent((SevenBitNumber) 97, (SevenBitNumber) 100),
+                new NoteOnEvent((SevenBitNumber) 98, (SevenBitNumber) 100) { DeltaTime = 1 },
+                new NoteOffEvent { NoteNumber = (SevenBitNumber) 97, DeltaTime = 1 },
+                new NoteOffEvent { NoteNumber = (SevenBitNumber) 98 }));
+        midi.Write(Path.Combine(song, "notes.mid"));
+
+        string ReadHash(bool quick)
+        {
+            var entry = Scan(quick).Single();
+            Assert.That(entry.TryGetBTrackHash(Instrument.ProDrums, Difficulty.Expert, out var result), Is.True);
+            return result.Hash;
+        }
+
+        var original = ReadHash(false);
+        Assert.That(ReadHash(true), Is.EqualTo(original));
+        Assert.That(CacheHandler.Progress.Stage, Is.EqualTo(ScanStage.LoadingCache));
     }
 
     [Test]

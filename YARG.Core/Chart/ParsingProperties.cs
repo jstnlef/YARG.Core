@@ -88,6 +88,9 @@ namespace YARG.Core.Chart
         /// </remarks>
         public long HopoThreshold;
 
+        internal bool ProDrumsForHash;
+        internal int DrumSnapThreshold;
+
         /// <summary>
         /// Skip marking single notes after chords as HOPOs
         /// if the single note shares a fret with the chord.

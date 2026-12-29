@@ -3,6 +3,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using YARG.Core.Parsing;
 
 // ReSharper disable InconsistentNaming
 
@@ -91,6 +92,24 @@ namespace YARG.Core.Chart.Hashing
             Accent = 1024,
         }
 
+        /// <summary>
+        /// Writes the standard drum track for a source chart, independent of the player's kit.
+        /// The canonical projection omits YARG extensions, including the original five-lane chord.
+        /// </summary>
+        public static bool TryCalculateCanonicalDrumTrackHash(SongChart chart, Difficulty difficulty, out BTrackHashResult result)
+        {
+            result = default;
+            if (chart.AuthoredDrums is not { } source || !source.Difficulties.TryGetValue(difficulty, out var hits) ||
+                !chart.FourLaneDrums.TryGetDifficulty(difficulty, out var track))
+            {
+                return false;
+            }
+
+            var notes = NormalizeDrumNotes(source.FiveLane, hits, out _);
+            result = WriteBTrack(chart, track, notes, includeExtensions: false);
+            return true;
+        }
+
         public static bool TryCalculateTrackHash(SongChart chart, Instrument instrument, Difficulty difficulty, out BTrackHashResult result)
         {
             result = default;
@@ -130,7 +149,11 @@ namespace YARG.Core.Chart.Hashing
                     {
                         return false;
                     }
-                    var notes = NormalizeDrumNotes(instrument, drumDifficulty.Notes, out var orangeGreenChords);
+                    var sourceDifficulty = difficulty == Difficulty.ExpertPlus ? Difficulty.Expert : difficulty;
+                    var notes = chart.AuthoredDrums is { } source && source.Difficulties.TryGetValue(sourceDifficulty, out var hits)
+                        ? NormalizeDrumNotes(source.FiveLane, hits, out var orangeGreenChords)
+                        : NormalizeDrumNotes(instrument == Instrument.FiveLaneDrums,
+                            PlayableDrumHits(instrument, drumDifficulty.Notes), out orangeGreenChords);
                     result = WriteBTrack(chart, drumDifficulty, notes, orangeGreenChords);
                     break;
 
@@ -401,24 +424,74 @@ namespace YARG.Core.Chart.Hashing
             };
         }
 
-        private static List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> NormalizeDrumNotes(
-            Instrument instrument, List<DrumNote> notes,
-            out List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords)
+        // Beginner, Elite downcharts and programmatically created charts have no authored drum track.
+        private static IEnumerable<DrumSource.Hit> PlayableDrumHits(Instrument instrument, List<DrumNote> notes)
         {
-            var normalized = new List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)>();
-            foreach (var note in notes)
+            foreach (var chord in notes)
             {
-                foreach (var child in note.AllNotes)
+                foreach (var note in chord.AllNotes)
                 {
-                    if (TryMapDrumNote(instrument, child, out var type, out var flags))
+                    yield return new DrumSource.Hit
                     {
-                        normalized.Add((child.Tick, child.TickLength, type, flags));
-                    }
+                        Tick = note.Tick,
+                        Length = note.TickLength,
+                        Pad = instrument == Instrument.FiveLaneDrums
+                            ? DrumSource.ProjectPad((FiveLaneDrumPad) note.Pad) : (FourLaneDrumPad) note.Pad,
+                        Type = note.Type,
+                        DoubleKick = note.IsDoubleKick,
+                        Flam = note.IsFlam,
+                    };
                 }
             }
+        }
 
-            orangeGreenChords = instrument == Instrument.FiveLaneDrums ? ProjectFiveLaneChords(normalized) : null;
-            return NormalizeNotes(normalized);
+        private static List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> NormalizeDrumNotes(
+            bool fiveLane, IEnumerable<DrumSource.Hit> hits,
+            out List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords)
+        {
+            var notes = new List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)>();
+            foreach (var hit in hits)
+            {
+                var (type, flags) = hit.Pad switch
+                {
+                    FourLaneDrumPad.Wildcard => (BTrackNoteType.Wildcard, BTrackNoteFlags.None),
+                    FourLaneDrumPad.Kick => (BTrackNoteType.Kick, hit.DoubleKick ? BTrackNoteFlags.DoubleKick : BTrackNoteFlags.None),
+                    FourLaneDrumPad.RedDrum => (BTrackNoteType.RedDrum, BTrackNoteFlags.Tom),
+                    FourLaneDrumPad.YellowDrum => (BTrackNoteType.YellowDrum, BTrackNoteFlags.Tom),
+                    FourLaneDrumPad.BlueDrum => (BTrackNoteType.BlueDrum, BTrackNoteFlags.Tom),
+                    FourLaneDrumPad.GreenDrum => (BTrackNoteType.GreenDrum, BTrackNoteFlags.Tom),
+                    FourLaneDrumPad.YellowCymbal => (BTrackNoteType.YellowDrum, BTrackNoteFlags.Cymbal),
+                    FourLaneDrumPad.BlueCymbal => (BTrackNoteType.BlueDrum, BTrackNoteFlags.Cymbal),
+                    FourLaneDrumPad.GreenCymbal => (BTrackNoteType.GreenDrum, BTrackNoteFlags.Cymbal),
+                    _ => throw new ArgumentOutOfRangeException(nameof(hit.Pad)),
+                };
+                if (hit.Flam)
+                {
+                    flags |= BTrackNoteFlags.Flam;
+                }
+                if (type != BTrackNoteType.Kick)
+                {
+                    flags |= hit.Type switch
+                    {
+                        DrumNoteType.Accent => BTrackNoteFlags.Accent,
+                        DrumNoteType.Ghost => BTrackNoteFlags.Ghost,
+                        _ => BTrackNoteFlags.None,
+                    };
+                }
+                if (type is BTrackNoteType.RedDrum or BTrackNoteType.YellowDrum)
+                {
+                    flags |= hit.Mix switch
+                    {
+                        DrumsMixSetting.DiscoFlip => BTrackNoteFlags.Disco,
+                        DrumsMixSetting.DiscoNoFlip => BTrackNoteFlags.DiscoNoFlip,
+                        _ => BTrackNoteFlags.None,
+                    };
+                }
+                notes.Add((hit.Tick, hit.Length, type, flags));
+            }
+
+            orangeGreenChords = fiveLane ? ProjectFiveLaneChords(notes) : null;
+            return NormalizeNotes(notes);
         }
 
         private static List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? ProjectFiveLaneChords(
@@ -460,116 +533,6 @@ namespace YARG.Core.Chart.Hashing
                 }
             }
             return chords;
-        }
-
-        private static bool TryMapDrumNote(Instrument instrument, DrumNote note, out BTrackNoteType type, out BTrackNoteFlags flags)
-        {
-            flags = BTrackNoteFlags.None;
-            if (note.IsDoubleKick)
-            {
-                flags |= BTrackNoteFlags.DoubleKick;
-            }
-
-            if (note.IsFlam)
-            {
-                flags |= BTrackNoteFlags.Flam;
-            }
-
-            if (note.IsGhost)
-            {
-                flags |= BTrackNoteFlags.Ghost;
-            }
-            else if (note.IsAccent)
-            {
-                flags |= BTrackNoteFlags.Accent;
-            }
-
-            if (instrument == Instrument.FiveLaneDrums)
-            {
-                return TryMapFiveLaneDrumNote(note, ref flags, out type);
-            }
-
-            return TryMapFourLaneDrumNote(note, ref flags, out type);
-        }
-
-        private static bool TryMapFourLaneDrumNote(DrumNote note, ref BTrackNoteFlags flags, out BTrackNoteType type)
-        {
-            switch ((FourLaneDrumPad) note.Pad)
-            {
-                case FourLaneDrumPad.Wildcard:
-                    type = BTrackNoteType.Wildcard;
-                    return true;
-                case FourLaneDrumPad.Kick:
-                    type = BTrackNoteType.Kick;
-                    return true;
-                case FourLaneDrumPad.RedDrum:
-                    flags |= BTrackNoteFlags.Tom;
-                    type = BTrackNoteType.RedDrum;
-                    return true;
-                case FourLaneDrumPad.YellowDrum:
-                    flags |= BTrackNoteFlags.Tom;
-                    type = BTrackNoteType.YellowDrum;
-                    return true;
-                case FourLaneDrumPad.BlueDrum:
-                    flags |= BTrackNoteFlags.Tom;
-                    type = BTrackNoteType.BlueDrum;
-                    return true;
-                case FourLaneDrumPad.GreenDrum:
-                    flags |= BTrackNoteFlags.Tom;
-                    type = BTrackNoteType.GreenDrum;
-                    return true;
-                case FourLaneDrumPad.YellowCymbal:
-                    flags |= BTrackNoteFlags.Cymbal;
-                    type = BTrackNoteType.YellowDrum;
-                    return true;
-                case FourLaneDrumPad.BlueCymbal:
-                    flags |= BTrackNoteFlags.Cymbal;
-                    type = BTrackNoteType.BlueDrum;
-                    return true;
-                case FourLaneDrumPad.GreenCymbal:
-                    flags |= BTrackNoteFlags.Cymbal;
-                    type = BTrackNoteType.GreenDrum;
-                    return true;
-                default:
-                    type = default;
-                    return false;
-            }
-        }
-
-        private static bool TryMapFiveLaneDrumNote(DrumNote note, ref BTrackNoteFlags flags, out BTrackNoteType type)
-        {
-            switch ((FiveLaneDrumPad) note.Pad)
-            {
-                case FiveLaneDrumPad.Wildcard:
-                    type = BTrackNoteType.Wildcard;
-                    return true;
-                case FiveLaneDrumPad.Kick:
-                    type = BTrackNoteType.Kick;
-                    return true;
-                case FiveLaneDrumPad.Red:
-                    flags |= BTrackNoteFlags.Tom;
-                    type = BTrackNoteType.RedDrum;
-                    return true;
-                case FiveLaneDrumPad.Yellow:
-                    flags |= BTrackNoteFlags.Cymbal;
-                    type = BTrackNoteType.YellowDrum;
-                    return true;
-                case FiveLaneDrumPad.Blue:
-                    flags |= BTrackNoteFlags.Tom;
-                    type = BTrackNoteType.BlueDrum;
-                    return true;
-                case FiveLaneDrumPad.Orange:
-                    flags |= BTrackNoteFlags.Cymbal;
-                    type = BTrackNoteType.GreenDrum;
-                    return true;
-                case FiveLaneDrumPad.Green:
-                    flags |= BTrackNoteFlags.Tom;
-                    type = BTrackNoteType.GreenDrum;
-                    return true;
-                default:
-                    type = default;
-                    return false;
-            }
         }
 
         private static List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> NormalizeNotes(
@@ -773,7 +736,8 @@ namespace YARG.Core.Chart.Hashing
 
         private static BTrackHashResult WriteBTrack<TNote>(SongChart chart, InstrumentDifficulty<TNote> track,
             List<(long Tick, long Length, BTrackNoteType Type, BTrackNoteFlags Flags)> notes,
-            List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords = null)
+            List<(long Tick, BTrackNoteFlags Green, BTrackNoteFlags Blue)>? orangeGreenChords = null,
+            bool includeExtensions = true)
             where TNote : Note<TNote>
         {
             var sections = CreateTimingSections(chart.SyncTrack);
@@ -843,7 +807,10 @@ namespace YARG.Core.Chart.Hashing
                     });
             }
 
-            AddBigRockEndings(sections, track);
+            if (includeExtensions)
+            {
+                AddBigRockEndings(sections, track);
+            }
             return new BTrackHashResult(WriteFileBytes(sections), WriteHashInputBytes(sections));
         }
 

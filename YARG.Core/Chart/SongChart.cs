@@ -18,6 +18,7 @@ namespace YARG.Core.Chart
         public uint Resolution => SyncTrack.Resolution;
 
         internal bool SoloSectionLengthIncludesTerminalTick { get; }
+        internal DrumSource? AuthoredDrums { get; private set; }
 
         public float VocalScrollSpeed { get; set; }
 
@@ -156,6 +157,7 @@ namespace YARG.Core.Chart
             SixFretBass = loader.LoadGuitarTrack(Instrument.SixFretBass);
             SixLaneKeys = loader.LoadGuitarTrack(Instrument.SixLaneKeys);
 
+            AuthoredDrums = (loader as MoonSongLoader)?.LoadDrumSource();
             EliteDrums = loader.LoadEliteDrumsTrack(Instrument.EliteDrums); // Load elite first, because the others will fall back to it if they don't natively exist
             FourLaneDrums = loader.LoadDrumsTrack(Instrument.FourLaneDrums, EliteDrums);
             ProDrums = loader.LoadDrumsTrack(Instrument.ProDrums, EliteDrums);
@@ -220,7 +222,10 @@ namespace YARG.Core.Chart
                 SixLaneKeys = song.SixLaneKeys;
 
             if (!song.FourLaneDrums.IsEmpty)
+            {
+                AuthoredDrums = song.AuthoredDrums;
                 FourLaneDrums = song.FourLaneDrums;
+            }
 
             if (!song.ProDrums.IsEmpty)
                 ProDrums = song.ProDrums;

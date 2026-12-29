@@ -9,6 +9,7 @@ namespace MoonscraperChartEditor.Song
     internal class MoonText : MoonObject
     {
         public string text;
+        public bool hasLeadingSpace;
 
         public MoonText(string _title, uint _position)
             : this(ID.Text, _title, _position)
