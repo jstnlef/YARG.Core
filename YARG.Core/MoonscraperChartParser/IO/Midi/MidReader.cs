@@ -40,24 +40,6 @@ namespace MoonscraperChartEditor.Song.IO
     {
         private const int SOLO_END_CORRECTION_OFFSET = -1;
 
-        // true == override existing track, false == discard if already exists
-        private static readonly Dictionary<string, bool> TrackOverrides = new()
-        {
-            { MidIOHelper.GUITAR_TRACK,     true },
-            { MidIOHelper.GH1_GUITAR_TRACK, false },
-
-            { MidIOHelper.DRUMS_TRACK,      true },
-            { MidIOHelper.DRUMS_TRACK_2,    false },
-            { MidIOHelper.DRUMS_REAL_TRACK, false },
-
-            { MidIOHelper.HARMONY_1_TRACK, true },
-            { MidIOHelper.HARMONY_2_TRACK, true },
-            { MidIOHelper.HARMONY_3_TRACK, true },
-            { MidIOHelper.HARMONY_1_TRACK_2, false },
-            { MidIOHelper.HARMONY_2_TRACK_2, false },
-            { MidIOHelper.HARMONY_3_TRACK_2, false },
-        };
-
         private static string GetRecognizedTrackName(TrackChunk track)
         {
             string firstTrackName = string.Empty;
@@ -189,9 +171,8 @@ namespace MoonscraperChartEditor.Song.IO
             };
 
             // Apply settings
-            song.hopoThreshold = settings.HopoThreshold > ParseSettings.SETTING_DEFAULT
-                // +1 for a small bit of leniency
-                ? (uint)settings.HopoThreshold + 1
+            song.hopoThreshold = settings.HopoThreshold > 0
+                ? (uint) settings.HopoThreshold
                 : (song.resolution / 3) + 1;
 
             // The sync track is the very first track in the file
@@ -221,6 +202,8 @@ namespace MoonscraperChartEditor.Song.IO
             }
 
             bool beatsRead = false;
+            Span<bool> seen = stackalloc bool[EnumExtensions<MoonSong.MoonInstrument>.Count];
+            seen.Clear();
             for (int i = 1; i < midi.Chunks.Count; i++)
             {
                 var chunk = midi.Chunks[i];
@@ -282,12 +265,28 @@ namespace MoonscraperChartEditor.Song.IO
                             YargLogger.LogFormatTrace("Skipping unrecognized track {0}", trackName);
                             continue;
                         }
-                        else if (song.ChartExistsForInstrument(instrument))
-                        {
-                            if (!TrackOverrides.TryGetValue(trackName, out bool overwrite) || !overwrite)
-                                continue;
 
-                            // Overwrite existing track
+                        // The first standard track wins, even when empty or named by an alias.
+                        // PART REAL_DRUMS_PS is a fallback for files without a standard drum track.
+                        var mode = MoonSong.InstrumentToChartGameMode(instrument);
+                        if (trackName != MidIOHelper.DRUMS_REAL_TRACK &&
+                            mode is MoonChart.GameMode.Guitar or MoonChart.GameMode.GHLGuitar or MoonChart.GameMode.Drums)
+                        {
+                            if (seen[(int) instrument])
+                            {
+                                continue;
+                            }
+                            seen[(int) instrument] = true;
+                        }
+
+                        if (song.ChartExistsForInstrument(instrument))
+                        {
+                            if (trackName is not (MidIOHelper.DRUMS_TRACK or MidIOHelper.DRUMS_TRACK_2 or
+                                MidIOHelper.HARMONY_1_TRACK or MidIOHelper.HARMONY_2_TRACK or MidIOHelper.HARMONY_3_TRACK))
+                            {
+                                continue;
+                            }
+
                             foreach (var difficulty in EnumExtensions<MoonSong.Difficulty>.Values)
                             {
                                 var chart = song.GetChart(instrument, difficulty);

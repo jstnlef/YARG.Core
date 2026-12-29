@@ -261,6 +261,18 @@ public class MidReaderProcessListsTests
         Assert.That(notes.Select(note => note.drumPad), Is.EquivalentTo(new[] { DrumPad.Orange, DrumPad.Blue }));
     }
 
+    [TestCase("PART DRUMS")]
+    [TestCase("PART DRUM")]
+    public void ReadMidi_FirstDrumTrackDeterminesTomMarkers(string firstName)
+    {
+        var midi = MakeMidi(
+            MakeTrack(firstName, Note(10, 15, 98)),
+            MakeTrack(MidIOHelper.DRUMS_TRACK, Note(10, 15, 98), Note(10, 15, 110)));
+
+        var notes = MidReader.ReadMidi(midi).GetChart(MoonInstrument.Drums, Difficulty.Expert).notes;
+        AssertHasFlag(notes.Single(), Flags.ProDrums_Cymbal);
+    }
+
     [Test]
     public void ReadMidi_OverlappingTomMarkersKeepCoveredHitsOnTheTom()
     {

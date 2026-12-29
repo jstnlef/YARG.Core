@@ -71,6 +71,37 @@ public class SongCacheReloadTests
         Assert.That(CacheHandler.Progress.Stage, Is.EqualTo(ScanStage.LoadingCache));
     }
 
+    [TestCase("", 161)]
+    [TestCase("hopo_frequency = 160", 160)]
+    [TestCase("hopo_frequency = 90", 90)]
+    [TestCase("eighthnote_hopo = true", 241)]
+    public void MidiHopoThreshold_IsInclusiveAcrossScans(string setting, int threshold)
+    {
+        var song = Directory.CreateDirectory(Path.Combine(_root, "library", "guitar")).FullName;
+        File.WriteAllText(Path.Combine(song, "song.ini"), $"[song]\nname = Guitar\nartist = Test\nsong_length = 2000\n{setting}\n");
+        File.WriteAllBytes(Path.Combine(song, "song.wav"), TestAudioFiles.Wav(2));
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART GUITAR"),
+                new NoteOnEvent((SevenBitNumber) 96, (SevenBitNumber) 100),
+                new NoteOffEvent { NoteNumber = (SevenBitNumber) 96, DeltaTime = 1 },
+                new NoteOnEvent((SevenBitNumber) 97, (SevenBitNumber) 100) { DeltaTime = threshold - 1 },
+                new NoteOffEvent { NoteNumber = (SevenBitNumber) 97, DeltaTime = 1 },
+                new NoteOnEvent((SevenBitNumber) 98, (SevenBitNumber) 100) { DeltaTime = threshold },
+                new NoteOffEvent { NoteNumber = (SevenBitNumber) 98, DeltaTime = 1 }))
+        {
+            TimeDivision = new TicksPerQuarterNoteTimeDivision(480),
+        };
+        midi.Write(Path.Combine(song, "notes.mid"));
+
+        foreach (bool quick in new[] { false, true })
+        {
+            var chart = Scan(quick).Single().LoadChart()!;
+            var notes = chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Notes;
+            Assert.That(notes.Select(n => n.IsHopo), Is.EqualTo(new[] { false, true, false }));
+        }
+    }
+
     [Test]
     public void DrumHashSettings_SurviveReopeningCache()
     {

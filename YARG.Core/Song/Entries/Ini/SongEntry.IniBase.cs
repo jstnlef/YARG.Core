@@ -308,7 +308,12 @@ namespace YARG.Core.Song
                     entry._settings.HopoThreshold = resolution.Value / 3;
                 }
 
-                if (entry._chartFormat == ChartFormat.Chart)
+                // The extra tick applies only to calculated thresholds, never to hopo_frequency.
+                if (entry._chartFormat != ChartFormat.Chart)
+                {
+                    entry._settings.HopoThreshold++;
+                }
+                else
                 {
                     // With a 192 resolution, .chart has a HOPO threshold of 65 ticks, not 64,
                     // so we need to scale this factor to different resolutions (480 res = 162.5 threshold).

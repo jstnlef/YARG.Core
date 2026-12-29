@@ -157,6 +157,21 @@ public class SongEntryScanningTests
     }
 
     [Test]
+    public void EmptyFirstGuitarTrack_TakesPrecedenceInScannerAndLoader()
+    {
+        var data = WriteMidi(MakeSyncTrack(), new TrackChunk(new SequenceTrackNameEvent("T1 GEMS")),
+            MakeGuitarTrack(), MakeNoteTrack("PART DRUM", 97));
+        var (_, parts) = ParseMidi(data);
+        using var stream = new MemoryStream(data);
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, MidFileLoader.LoadMidiFile(stream));
+
+        Assert.That(parts.FiveFretGuitar.IsActive(), Is.False);
+        Assert.That(chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Notes, Is.Empty);
+        Assert.That(parts.FourLaneDrums.IsActive(), Is.True);
+        Assert.That(chart.FourLaneDrums.GetDifficulty(Difficulty.Expert).Notes, Has.Count.EqualTo(1));
+    }
+
+    [Test]
     public void ParseMidi_ReadsAnEmptyTrackChunk()
     {
         var data = WriteMidi(MakeSyncTrack(), MakeGuitarTrack()).Concat(EmptyTrackChunk).ToArray();

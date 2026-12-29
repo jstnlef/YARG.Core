@@ -223,6 +223,16 @@ public class ScanChartGoldenVectorTests
             ini.WriteLine($"pro_drums = {proDrums}");
         }
 
+        if (modifiers.GetProperty("eighthnote_hopo").GetBoolean())
+        {
+            ini.WriteLine("eighthnote_hopo = true");
+        }
+        int hopo = modifiers.GetProperty("hopo_frequency").GetInt32();
+        if (hopo > 0)
+        {
+            ini.WriteLine($"hopo_frequency = {hopo}");
+        }
+
         foreach (string key in new[] { "diff_drums_real", "chord_snap_threshold", "sustain_cutoff_threshold" })
         {
             int value = modifiers.GetProperty(key).GetInt32();

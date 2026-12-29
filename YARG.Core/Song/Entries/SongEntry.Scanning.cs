@@ -72,6 +72,8 @@ namespace YARG.Core.Song
                 return new ScanUnexpected(ScanResult.InvalidResolution);
             }
 
+            Span<bool> seen = stackalloc bool[(int) MidiTrackType.Drums + 1];
+            seen.Clear();
             bool harm1Candidate = false;
             bool harm2 = false;
             bool harm3 = false;
@@ -85,6 +87,16 @@ namespace YARG.Core.Song
                 if (!YARGMidiTrack.TRACKNAMES.TryGetValue(trackname.GetString(Encoding.ASCII), out var type))
                 {
                     continue;
+                }
+
+                // Match MidReader even if the first fret or drum track has no playable notes.
+                if (type is >= MidiTrackType.Guitar_5 and <= MidiTrackType.Drums)
+                {
+                    if (seen[(int) type])
+                    {
+                        continue;
+                    }
+                    seen[(int) type] = true;
                 }
 
                 switch (type)

@@ -85,8 +85,8 @@ namespace YARG.Core.Chart
         /// The tick distance between notes to use as the HOPO threshold.
         /// </summary>
         /// <remarks>
-        /// Uses the <c>hopo_threshold</c> tag from song.ini files.<br/>
-        /// Defaults to a 1/12th note.
+        /// The inclusive tick distance from <c>hopo_frequency</c> in song.ini.
+        /// MIDI defaults to one third of a beat, rounded down, plus one tick.
         /// </remarks>
         public long HopoThreshold;
 
