@@ -13,7 +13,6 @@ using YARG.Core.Parsing;
 
 namespace MoonscraperChartEditor.Song.IO
 {
-    using ActiveNotes = Dictionary<int, (NoteEvent note, long tick, bool modifierEnabled)>;
     using SysExStarts = List<(PhaseShiftSysEx sysex, long tick)>;
 
     // Gameplay applies the sustain cutoff and kit conversions before creating DrumNotes.
@@ -449,7 +448,7 @@ namespace MoonscraperChartEditor.Song.IO
 
                 if (trackEvent is NoteEvent note)
                 {
-                    if (TryCompleteNote(activeNotes, note, absoluteTime, out var noteStart, out long startTick, out _))
+                    if (activeNotes.TryComplete(note, absoluteTime, out var noteStart, out long startTick, out _))
                     {
                         // Turn note into event data
                         if (!MidIOHelper.VENUE_NOTE_LOOKUP.TryGetValue((byte)noteStart.NoteNumber, out var eventData))
@@ -572,10 +571,10 @@ namespace MoonscraperChartEditor.Song.IO
                 return;
             }
 
-            var activeNotes = new ActiveNotes();
-            var unpairedSysex = new SysExStarts();
-
             var gameMode = MoonSong.InstrumentToChartGameMode(instrument);
+            bool isFretTrack = gameMode is MoonChart.GameMode.Guitar or MoonChart.GameMode.GHLGuitar;
+            var activeNotes = new ActiveNotes(allowOverlaps: isFretTrack || gameMode == MoonChart.GameMode.Drums);
+            var unpairedSysex = new SysExStarts();
 
             var processParams = new EventProcessParams()
             {
@@ -623,7 +622,7 @@ namespace MoonscraperChartEditor.Song.IO
                 }
             }
 
-            YargLogger.Assert(activeNotes.Count == 0, "Chart contains unpaired note events!");
+            YargLogger.Assert(activeNotes.IsEmpty, "Chart contains unpaired note events!");
             YargLogger.Assert(unpairedSysex.Count == 0, "Chart contains unpaired SysEx events!");
 
             // Apply SysEx events first
@@ -654,6 +653,10 @@ namespace MoonscraperChartEditor.Song.IO
                 foreach (var difficulty in EnumExtensions<MoonSong.Difficulty>.Values)
                 {
                     var chart = song.GetChart(instrument, difficulty);
+                    if (isFretTrack && activeNotes.HasOverlaps && chart.notes.Count > 1)
+                    {
+                        SplitOverlappingSustains(chart.notes);
+                    }
                     chart.notes.TrimExcess();
                     chart.Freestyles = processParams.freestyles;
                 }
@@ -666,11 +669,27 @@ namespace MoonscraperChartEditor.Song.IO
             settings = processParams.settings;
         }
 
+        // A retrigger can arrive before the old note-off at the same tick. After pairing
+        // and applying open markers, split the held fret at each subsequent attack.
+        private static void SplitOverlappingSustains(List<MoonNote> notes)
+        {
+            var previous = new MoonNote?[(int) MoonNote.GHLiveGuitarFret.White3 + 1];
+            foreach (var note in notes)
+            {
+                if (previous[note.rawNote] is { } last && last.tick < note.tick && last.tick + last.length > note.tick)
+                {
+                    note.length = Math.Max(note.length, last.tick + last.length - note.tick);
+                    last.length = note.tick - last.tick;
+                }
+                previous[note.rawNote] = note;
+            }
+        }
+
         private static void ProcessNoteEvent(ref EventProcessParams processParams, ActiveNotes activeNotes,
             NoteEvent note, long absoluteTick)
         {
             var map = processParams.noteProcessMap;
-            if (!TryCompleteNote(activeNotes, note, absoluteTick, out var noteStart, out long startTick,
+            if (!activeNotes.TryComplete(note, absoluteTick, out var noteStart, out long startTick,
                 out bool enabledAtStart, map == DrumsNoteProcessMap_Velocity || map == GuitarNoteProcessMap_EnhancedOpens))
             {
                 return;
@@ -812,33 +831,59 @@ namespace MoonscraperChartEditor.Song.IO
             YargLogger.LogFormatDebug("Found PS SysEx end with no corresponding start at tick {0}!", absoluteTick);
         }
 
-        private static bool TryCompleteNote(ActiveNotes activeNotes, NoteEvent note, long tick,
-            [NotNullWhen(true)] out NoteEvent? noteStart, out long startTick, out bool enabledAtStart, bool modifierEnabled = false)
+        private sealed class ActiveNotes
         {
-            enabledAtStart = false;
-            // MIDI note numbers use seven bits. Each channel can hold the same pitch independently.
-            int key = ((byte) note.Channel << 7) | (byte) note.NoteNumber;
-            if (note.EventType == MidiEventType.NoteOn)
-            {
-                if (!activeNotes.TryAdd(key, (note, tick, modifierEnabled)))
-                {
-                    YargLogger.LogFormatDebug("Found duplicate note on at tick {0}!", tick);
-                }
-            }
-            else if (note.EventType == MidiEventType.NoteOff)
-            {
-                if (activeNotes.Remove(key, out var start))
-                {
-                    (noteStart, startTick, enabledAtStart) = start;
-                    return true;
-                }
+            private readonly bool _allowOverlaps;
+            private readonly Dictionary<int, (NoteEvent Note, long Tick, bool Modifier)> _starts = new();
+            private Dictionary<int, Stack<(NoteEvent Note, long Tick, bool Modifier)>>? _overlaps;
 
-                YargLogger.LogFormatDebug("Found note off with no corresponding note on at tick {0}!", tick);
+            public bool IsEmpty => _starts.Count == 0;
+            public bool HasOverlaps => _overlaps != null;
+
+            public ActiveNotes(bool allowOverlaps = false)
+            {
+                _allowOverlaps = allowOverlaps;
             }
 
-            noteStart = null;
-            startTick = -1;
-            return false;
+            public bool TryComplete(NoteEvent note, long tick, [NotNullWhen(true)] out NoteEvent? noteStart,
+                out long startTick, out bool enabledAtStart, bool modifierEnabled = false)
+            {
+                int key = ((byte) note.Channel << 7) | (byte) note.NoteNumber;
+                if (note.EventType == MidiEventType.NoteOn)
+                {
+                    // Keep the first start inline. Only overlapping notes need a stack.
+                    if (!_starts.TryAdd(key, (note, tick, modifierEnabled)) && _allowOverlaps)
+                    {
+                        _overlaps ??= new();
+                        if (!_overlaps.TryGetValue(key, out var starts))
+                        {
+                            starts = new();
+                            _overlaps.Add(key, starts);
+                        }
+                        starts.Push((note, tick, modifierEnabled));
+                    }
+                }
+                else if (note.EventType == MidiEventType.NoteOff)
+                {
+                    if (_overlaps != null && _overlaps.TryGetValue(key, out var starts) && starts.Count > 0)
+                    {
+                        (noteStart, startTick, enabledAtStart) = starts.Pop();
+                        return true;
+                    }
+                    if (_starts.Remove(key, out var start))
+                    {
+                        (noteStart, startTick, enabledAtStart) = start;
+                        return true;
+                    }
+
+                    YargLogger.LogFormatDebug("Found note off with no corresponding note on at tick {0}!", tick);
+                }
+
+                noteStart = null;
+                startTick = -1;
+                enabledAtStart = false;
+                return false;
+            }
         }
 
         private static bool ContainsTextEvent(List<MoonText> events, string text)
@@ -1085,7 +1130,15 @@ namespace MoonscraperChartEditor.Song.IO
                         }
                         if (note.tick >= lookbackStart)
                         {
-                            note.flags ^= flags;
+                            // Overlapping tom markers must not turn a tom back into a cymbal.
+                            if (flags == MoonNote.Flags.ProDrums_Cymbal)
+                            {
+                                note.flags &= ~flags;
+                            }
+                            else
+                            {
+                                note.flags ^= flags;
+                            }
                         }
                     }
                 }

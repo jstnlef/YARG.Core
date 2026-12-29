@@ -306,6 +306,25 @@ public class ScanChartCompatibilityTests
         }));
     }
 
+    [Test]
+    public void MidiGuitar_RetriggerBeforeNoteOffSplitsTheSustain()
+    {
+        var midi = new MidiFile(new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART GUITAR"),
+                NoteOn(0, 96), NoteOn(480, 96), NoteOff(0, 96), NoteOff(240, 96)))
+        {
+            TimeDivision = new TicksPerQuarterNoteTimeDivision(480),
+        };
+
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, midi);
+        var notes = chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Notes;
+        Assert.That(notes.Select(n => (n.Tick, n.TickLength)), Is.EqualTo(new[] { (0u, 480u), (480u, 240u) }));
+        Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(chart, Instrument.FiveFretGuitar,
+            Difficulty.Expert, out var canonical), Is.True);
+        Assert.That(ReadNotes(canonical.BTrack).Select(n => (n.Tick, n.Length)),
+            Is.EqualTo(new[] { (0L, 480L), (480L, 240L) }));
+    }
+
     [TestCase(true)]
     [TestCase(false)]
     public void MidiBass_OverlappingOpenMarkersCloseTheLatestMatchingStart(bool closeOuter)

@@ -261,6 +261,19 @@ public class MidReaderProcessListsTests
         Assert.That(notes.Select(note => note.drumPad), Is.EquivalentTo(new[] { DrumPad.Orange, DrumPad.Blue }));
     }
 
+    [Test]
+    public void ReadMidi_OverlappingTomMarkersKeepCoveredHitsOnTheTom()
+    {
+        var midi = MakeMidi(MakeTrack(MidIOHelper.DRUMS_TRACK,
+            Note(0, 100, 110), Note(0, 50, 110),
+            Note(10, 15, 98), Note(60, 65, 98), Note(100, 105, 98)));
+
+        var notes = MidReader.ReadMidi(midi).GetChart(MoonInstrument.Drums, Difficulty.Expert).notes;
+        AssertDoesNotHaveFlag(notes[0], Flags.ProDrums_Cymbal);
+        AssertDoesNotHaveFlag(notes[1], Flags.ProDrums_Cymbal);
+        AssertHasFlag(notes[2], Flags.ProDrums_Cymbal);
+    }
+
     [TestCase(10, true)]
     [TestCase(19, true)]
     [TestCase(20, false)]
@@ -360,6 +373,22 @@ public class MidReaderProcessListsTests
         var track = new MoonSongLoader(song, settings).LoadDrumsTrack(Instrument.ProDrums, null);
 
         Assert.That((FourLaneDrumPad) track.GetDifficulty(difficulty).Notes.Single().Pad, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void ReadMidi_PairsOverlappingDrumHitsWithTheirOwnStartAndDynamics()
+    {
+        var red = MidIOHelper.DRUMS_DIFF_START_LOOKUP[Difficulty.Expert] + 1;
+        var midi = MakeMidi(MakeTrack(MidIOHelper.DRUMS_TRACK,
+            Note(10, 400, red, velocity: MidIOHelper.VELOCITY_ACCENT),
+            Text(20, $"[{MidIOHelper.CHART_DYNAMICS_TEXT}]"),
+            Note(30, 150, red, velocity: MidIOHelper.VELOCITY_GHOST),
+            Note(40, 300, red, channel: 1)));
+
+        var notes = MidReader.ReadMidi(midi).GetChart(MoonInstrument.Drums, Difficulty.Expert).notes;
+        Assert.That(notes.Select(n => (n.tick, n.length)), Is.EqualTo(new[] { (10u, 390u), (30u, 120u), (40u, 260u) }));
+        Assert.That(notes.Cast<MidiDrumNote>().Select(n => n.Dynamics), Is.EqualTo(new[] { false, true, true }));
+        AssertHasFlag(notes[1], Flags.ProDrums_Ghost);
     }
 
     [Test]
