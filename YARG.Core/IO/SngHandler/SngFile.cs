@@ -194,6 +194,7 @@ namespace YARG.Core.IO
                 }
                 container.Position = next;
             }
+            modifiers.ResolveChartAliases();
         }
 
         private static void LoadListings(Dictionary<string, SngFileListing> listings, Stream stream)

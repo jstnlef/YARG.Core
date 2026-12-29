@@ -1,7 +1,10 @@
 using System.Text.Json;
 using NUnit.Framework;
+using YARG.Core.Audio;
 using YARG.Core.Chart.Hashing;
 using YARG.Core.Song;
+using YARG.Core.Song.Cache;
+using YARG.Core.UnitTests.Song;
 
 namespace YARG.Core.UnitTests.Chart;
 
@@ -106,6 +109,96 @@ public class ScanChartGoldenVectorTests
         }
 
         return sections;
+    }
+
+    [Test]
+    [NonParallelizable]
+    public void SongFolders_MatchCanonicalTrackSetsBytesAndHashes()
+    {
+        var songs = Vectors.Where(v => v.GetProperty("kind").GetString() == "song-accepted")
+            .ToDictionary(v => v.GetProperty("id").GetString()!);
+        Assert.That(songs, Has.Count.EqualTo(58));
+        Assert.That(songs.Values.Sum(v => v.GetProperty("expected").GetProperty("members").GetArrayLength()),
+            Is.EqualTo(68));
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var library = Path.Combine(temp.FullName, "songs");
+            foreach (var (id, song) in songs)
+            {
+                var folder = Directory.CreateDirectory(Path.Combine(library, id)).FullName;
+                foreach (var file in song.GetProperty("files").EnumerateArray())
+                {
+                    File.Copy(Artifact(file, "file"), Path.Combine(folder, file.GetProperty("name").GetString()!));
+                }
+
+                // Supply only the library prerequisites missing from the reference folders.
+                File.WriteAllBytes(Path.Combine(folder, "song.ogg"), []);
+                var ini = Path.Combine(folder, "song.ini");
+                if (!File.Exists(ini))
+                {
+                    File.WriteAllText(ini, "[song]\nname = Fixture\nartist = Test\n");
+                }
+            }
+
+            GlobalAudioHandler.Initialize<NullAudioManager>();
+            var cache = CacheHandler.RunScan(false, Path.Combine(temp.FullName, "cache.bin"),
+                Path.Combine(temp.FullName, "badsongs.txt"), false, new() { library });
+            var entries = cache.Entries.Values.SelectMany(group => group).ToDictionary(entry => entry.ActualLocation);
+            using (Assert.EnterMultipleScope())
+            {
+                foreach (var (id, song) in songs)
+                {
+                    if (!entries.TryGetValue(Path.Combine(library, id), out var entry))
+                    {
+                        Assert.Fail($"{id}: missing song");
+                        continue;
+                    }
+
+                    CheckSongTracks(id, song, entry);
+                }
+            }
+        }
+        finally
+        {
+            temp.Delete(true);
+        }
+    }
+
+    private void CheckSongTracks(string id, JsonElement song, SongEntry entry)
+    {
+        var chart = entry.LoadChart() ?? throw new InvalidDataException($"{id}: chart failed to load");
+        var expected = song.GetProperty("expected").GetProperty("members").EnumerateArray()
+            .ToDictionary(m => (MapInstrument(entry, m.GetProperty("instrument").GetString()!),
+                Enum.Parse<Difficulty>(m.GetProperty("difficulty").GetString()!, true)));
+        string[] parts = ["guitar", "bass", "rhythm", "guitarcoop", "keys",
+            "guitarghl", "bassghl", "rhythmghl", "guitarcoopghl", "keysghl", "drums"];
+        Difficulty[] difficulties = [Difficulty.Easy, Difficulty.Medium, Difficulty.Hard, Difficulty.Expert];
+        foreach (var part in parts)
+        {
+            var instrument = MapInstrument(entry, part);
+            foreach (var difficulty in difficulties)
+            {
+                var label = $"{id} {part}/{difficulty}";
+                Assert.That(entry[instrument][difficulty], Is.EqualTo(expected.ContainsKey((instrument, difficulty))),
+                    $"{label}: scanned availability");
+                if (!BTrackHasher.TryCalculateCanonicalTrackHash(chart, instrument, difficulty, out var result))
+                {
+                    continue;
+                }
+
+                if (!expected.Remove((instrument, difficulty), out var member))
+                {
+                    Assert.Fail($"{label}: unexpected track");
+                    continue;
+                }
+
+                Assert.That(result.BTrack, Is.EqualTo(File.ReadAllBytes(Artifact(member, "physicalBTrack"))), label);
+                Assert.That(result.Hash, Is.EqualTo(member.GetProperty("trackHash").GetString()), label);
+            }
+        }
+
+        Assert.That(expected.Keys, Is.Empty, $"{id}: missing tracks");
     }
 
     [TestCase("song-tempo-rounding-mid")]
@@ -253,6 +346,10 @@ public class ScanChartGoldenVectorTests
             "guitarcoop" => Instrument.FiveFretCoopGuitar,
             "keys" => Instrument.Keys,
             "guitarghl" => Instrument.SixFretGuitar,
+            "bassghl" => Instrument.SixFretBass,
+            "rhythmghl" => Instrument.SixFretRhythm,
+            "guitarcoopghl" => Instrument.SixFretCoopGuitar,
+            "keysghl" => Instrument.SixLaneKeys,
             "drums" when entry.HasInstrument(Instrument.FiveLaneDrums) => Instrument.FiveLaneDrums,
             "drums" when entry.HasInstrument(Instrument.ProDrums) => Instrument.ProDrums,
             "drums" => Instrument.FourLaneDrums,

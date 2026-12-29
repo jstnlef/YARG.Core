@@ -2,13 +2,12 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.CompilerServices;
-using System.Text;
 
 namespace YARG.Core.IO
 {
     public struct YARGMidiTrack
     {
-        public static readonly Dictionary<string, MidiTrackType> TRACKNAMES = new()
+        public static readonly Dictionary<string, MidiTrackType> TRACKNAMES = new(StringComparer.OrdinalIgnoreCase)
         {
             {"EVENTS",               MidiTrackType.Events},
             {"PART GUITAR",          MidiTrackType.Guitar_5},
@@ -95,28 +94,14 @@ namespace YARG.Core.IO
         public bool FindTrackName(out TextSpan trackname)
         {
             trackname = TextSpan.Empty;
-            var recognizedTrackName = TextSpan.Empty;
+            // Match MidiExtensions.GetTrackName when scanning without DryWetMidi.
             var stats = default(MidiStats);
             while (ParseEvent(ref stats) && _tickPosition == 0)
             {
                 if (stats.Type == MidiEventType.Text_TrackName)
                 {
-                    var ev = ExtractTextOrSysEx();
-                    if (trackname.IsEmpty)
-                    {
-                        trackname = ev;
-                    }
-                    if (recognizedTrackName.IsEmpty &&
-                        TRACKNAMES.ContainsKey(ev.GetString(Encoding.ASCII)))
-                    {
-                        recognizedTrackName = ev;
-                    }
+                    trackname = ExtractTextOrSysEx();
                 }
-            }
-
-            if (!recognizedTrackName.IsEmpty)
-            {
-                trackname = recognizedTrackName;
             }
 
             _trackPosition = 0;

@@ -682,13 +682,14 @@ public class MidReaderProcessListsTests
         AssertDoesNotHaveFlag(notes[1], Flags.Tap);
     }
 
-    [Test]
-    public void ReadMidi_UsesFirstRecognizedTrackNameWhenMultipleTrackNamesArePresent()
+    [TestCase("[ENHANCED_OPENS]", "PART GUITAR")]
+    [TestCase("PART BASS", "part Guitar")]
+    public void ReadMidi_UsesLastTickZeroTrackNameIgnoringCase(string first, string last)
     {
         var green = MidIOHelper.GUITAR_DIFF_START_LOOKUP[Difficulty.Expert];
         var midi = MakeMidi(MakeTrackWithTrackNames(
-            $"[{MidIOHelper.ENHANCED_OPENS_TEXT}]",
-            MidIOHelper.GUITAR_TRACK,
+            first,
+            last,
             Note(10, 100, green)));
 
         var song = MidReader.ReadMidi(midi);

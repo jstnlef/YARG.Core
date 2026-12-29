@@ -40,47 +40,6 @@ namespace MoonscraperChartEditor.Song.IO
     {
         private const int SOLO_END_CORRECTION_OFFSET = -1;
 
-        private static string GetRecognizedTrackName(TrackChunk track)
-        {
-            string firstTrackName = string.Empty;
-            long tick = 0;
-
-            foreach (var midiEvent in track.Events)
-            {
-                tick += midiEvent.DeltaTime;
-                if (tick != 0)
-                {
-                    break;
-                }
-
-                if (midiEvent is not SequenceTrackNameEvent trackName || trackName.Text == null)
-                {
-                    continue;
-                }
-
-                firstTrackName = firstTrackName.Length == 0 ? trackName.Text : firstTrackName;
-                if (IsRecognizedTrackName(trackName.Text))
-                {
-                    return trackName.Text;
-                }
-            }
-
-            return firstTrackName;
-        }
-
-        private static bool IsRecognizedTrackName(string trackName)
-        {
-            return trackName is MidIOHelper.BEAT_TRACK
-                or MidIOHelper.EVENTS_TRACK
-                or MidIOHelper.VENUE_TRACK
-                or MidIOHelper.PRO_KEYS_EXPERT
-                or MidIOHelper.PRO_KEYS_HARD
-                or MidIOHelper.PRO_KEYS_MEDIUM
-                or MidIOHelper.PRO_KEYS_EASY
-                or MidIOHelper.VOCALS_TRACK
-                || MidIOHelper.TrackNameToInstrumentMap.ContainsKey(trackName);
-        }
-
         private struct TimedMidiEvent
         {
             public MidiEvent midiEvent;
@@ -193,8 +152,7 @@ namespace MoonscraperChartEditor.Song.IO
                     continue;
                 }
 
-                string trackName = GetRecognizedTrackName(track);
-                if (trackName == MidIOHelper.EVENTS_TRACK)
+                if (track.GetTrackName().Equals(MidIOHelper.EVENTS_TRACK, StringComparison.OrdinalIgnoreCase))
                 {
                     ReadSongGlobalEvents(track, song);
                     break;
@@ -219,7 +177,7 @@ namespace MoonscraperChartEditor.Song.IO
                     continue;
                 }
 
-                string trackName = GetRecognizedTrackName(track);
+                string trackName = track.GetTrackName().ToUpperInvariant();
                 switch (trackName)
                 {
                     case MidIOHelper.BEAT_TRACK:

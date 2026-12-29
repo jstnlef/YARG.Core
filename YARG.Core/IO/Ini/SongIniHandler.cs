@@ -11,6 +11,7 @@ namespace YARG.Core.IO.Ini
             {
                 collection = new IniModifierCollection();
             }
+            collection.ResolveChartAliases();
             return collection;
         }
 
@@ -145,7 +146,7 @@ namespace YARG.Core.IO.Ini
                 { "preview_end_time",                     new("preview_end_time", ModifierType.Int64) },
                 { "preview_start_time",                   new("preview_start_time", ModifierType.Int64) },
 
-                { "pro_drum",                             new("pro_drums", ModifierType.Bool) },
+                { "pro_drum",                             new("pro_drum", ModifierType.Bool) },
                 { "pro_drums",                            new("pro_drums", ModifierType.Bool) },
 
                 { "rating",                               new("rating", ModifierType.UInt32) },
@@ -159,7 +160,7 @@ namespace YARG.Core.IO.Ini
                 //{ "scores",                               new("scores", ModifierType.String) },
                 //{ "scores_ext",                           new("scores_ext", ModifierType.String) },
                 { "song_length",                          new("song_length", ModifierType.Int64) },
-                { "star_power_note",                      new("multiplier_note", ModifierType.Int32) },
+                { "star_power_note",                      new("star_power_note", ModifierType.Int32) },
                 { "sub_genre",                            new("sub_genre", ModifierType.String) },
                 { "sub_playlist",                         new("sub_playlist", ModifierType.String) },
                 { "sustain_cutoff_threshold",             new("sustain_cutoff_threshold", ModifierType.Int64) },

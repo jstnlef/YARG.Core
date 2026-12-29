@@ -1,3 +1,4 @@
+using System;
 using Melanchall.DryWetMidi.Core;
 
 namespace YARG.Core.Extensions
@@ -28,10 +29,10 @@ namespace YARG.Core.Extensions
                     if (targetFile.Chunks[targetIndex] is not TrackChunk targetTrack)
                         continue;
 
-                    if (sourceName == targetTrack.GetTrackName())
+                    if (sourceName.Equals(targetTrack.GetTrackName(), StringComparison.OrdinalIgnoreCase))
                     {
                         // Venue requires special handling (venue should really be merged based on the individual events)
-                        if (copyVenue || sourceName != "VENUE")
+                        if (copyVenue || !sourceName.Equals("VENUE", StringComparison.OrdinalIgnoreCase))
                         {
                             targetFile.Chunks[targetIndex] = sourceTrack;
                         }
@@ -49,23 +50,22 @@ namespace YARG.Core.Extensions
 
         public static string GetTrackName(this TrackChunk track)
         {
-            // The first event is not always the track name,
-            // so we need to search through everything at tick 0
-            for (int i = 0; i < track.Events.Count; i++)
+            // Only the last track name at tick zero counts, even when it is unrecognized.
+            string name = string.Empty;
+            foreach (var midiEvent in track.Events)
             {
-                var midiEvent = track.Events[i];
-
-                // Search until the first event that's not at position 0,
-                // indicated by the first non-zero delta-time
                 if (midiEvent.DeltaTime != 0)
+                {
                     break;
+                }
 
-                if (midiEvent.EventType == MidiEventType.SequenceTrackName &&
-                    midiEvent is SequenceTrackNameEvent trackName)
-                    return trackName.Text ?? string.Empty;
+                if (midiEvent is SequenceTrackNameEvent trackName)
+                {
+                    name = trackName.Text ?? string.Empty;
+                }
             }
 
-            return "";
+            return name;
         }
     }
 }

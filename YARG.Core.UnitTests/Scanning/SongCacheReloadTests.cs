@@ -48,6 +48,7 @@ public class SongCacheReloadTests
     [TestCase("", 0)]
     [TestCase("sustain_cutoff_threshold = 160", 161)]
     [TestCase("sustain_cutoff_threshold = 0", 161)]
+    [TestCase("sustain_cutoff_threshold = 1e3", 0)]
     public void MidiSustainCutoff_PreservesDefaultAndExplicitValuesAcrossScans(string setting, int expected)
     {
         var song = Directory.CreateDirectory(Path.Combine(_root, "library", "guitar")).FullName;
@@ -74,7 +75,11 @@ public class SongCacheReloadTests
     [TestCase("", 161)]
     [TestCase("hopo_frequency = 160", 160)]
     [TestCase("hopo_frequency = 90", 90)]
+    [TestCase("hopo_frequency = 170.5", 161)]
     [TestCase("eighthnote_hopo = true", 241)]
+    [TestCase("eighthnote_hopo = 2", 241)]
+    [TestCase("eighthnote_hopo = -1", 241)]
+    [TestCase("eighthnote_hopo = 1oops", 161)]
     public void MidiHopoThreshold_IsInclusiveAcrossScans(string setting, int threshold)
     {
         var song = Directory.CreateDirectory(Path.Combine(_root, "library", "guitar")).FullName;

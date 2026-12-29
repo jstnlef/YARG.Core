@@ -91,28 +91,18 @@ public class SongEntryScanningTests
         }
     }
 
-    [Test]
-    public void ParseMidi_UsesFirstRecognizedTrackNameWhenMultipleTickZeroNamesArePresent()
+    [TestCase("unrecognized track name", "PART GUITAR", true)]
+    [TestCase("PART BASS", "part Guitar", true)]
+    [TestCase("PART GUITAR", "unrecognized track name", false)]
+    public void ParseMidi_UsesLastTickZeroTrackNameIgnoringCase(string first, string last, bool guitar)
     {
-        var midi = new MidiFile(MakeSyncTrack(), MakeGuitarTrackWithDuplicateNames())
-        {
-            TimeDivision = new TicksPerQuarterNoteTimeDivision(Resolution),
-        };
+        var track = MakeNoteTrack(last, 96);
+        track.Events.Insert(0, new SequenceTrackNameEvent(first));
+        var (result, parts) = ParseMidi(WriteMidi(MakeSyncTrack(), track));
 
-        using var stream = new MemoryStream();
-        midi.Write(stream);
-        stream.Position = 0;
-        using var file = FixedArray.Read(stream, stream.Length);
-        var parts = AvailableParts.Default;
-        var drumsType = DrumsType.Unknown;
-
-        var result = TestSongEntry.ParseMidiForTest(file, ref parts, ref drumsType);
-
-        using (Assert.EnterMultipleScope())
-        {
-            Assert.That(result.HasValue, Is.True);
-            Assert.That(parts.FiveFretGuitar.Difficulties, Is.EqualTo(DifficultyMask.Expert));
-        }
+        Assert.That(result.HasValue, Is.True);
+        Assert.That(parts.FiveFretGuitar.IsActive(), Is.EqualTo(guitar));
+        Assert.That(parts.FiveFretBass.IsActive(), Is.False);
     }
 
     [Test]
@@ -154,6 +144,16 @@ public class SongEntryScanningTests
 
         Assert.That(parts.FiveFretGuitar.IsActive(), Is.EqualTo(enabled));
         Assert.That(chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Notes.Count, Is.EqualTo(enabled ? 1 : 0));
+    }
+
+    [Test]
+    public void ParseMidi_ConductorTrackCannotClaimAnInstrument()
+    {
+        var data = WriteMidi(MakeGuitarTrack(), MakeNoteTrack("PART BASS", 96));
+        var (_, parts) = ParseMidi(data);
+
+        Assert.That(parts.FiveFretGuitar.IsActive(), Is.False);
+        Assert.That(parts.FiveFretBass.IsActive(), Is.True);
     }
 
     [Test]
@@ -436,23 +436,5 @@ public class SongEntryScanningTests
             new SequenceTrackNameEvent("TEMPO_TRACK"),
             new SetTempoEvent(TempoChange.BpmToMicroSeconds(150)),
             new TimeSignatureEvent(4, 4));
-    }
-
-    private static TrackChunk MakeGuitarTrackWithDuplicateNames()
-    {
-        var green = MidIOHelper.GUITAR_DIFF_START_LOOKUP[MoonDifficulty.Expert];
-        var track = new TrackChunk(
-            new SequenceTrackNameEvent("unrecognized track name"),
-            new SequenceTrackNameEvent(MidIOHelper.GUITAR_TRACK),
-            new NoteOnEvent((SevenBitNumber) (byte) green, (SevenBitNumber) (byte) MidIOHelper.VELOCITY)
-            {
-                DeltaTime = 10,
-            },
-            new NoteOffEvent((SevenBitNumber) (byte) green, (SevenBitNumber) 0)
-            {
-                DeltaTime = 90,
-            });
-
-        return track;
     }
 }

@@ -63,6 +63,22 @@ public class IniModifierCollectionTests
     }
 
     [Test]
+    public void AddSng_ParsesOnlyTheDeclaredChartModifierBytes()
+    {
+        var collection = new IniModifierCollection();
+        AddSngModifier(collection, "pro_drums", "-2more", ModifierType.Bool, 2);
+        AddSngModifier(collection, "chord_snap_threshold", "2147483648", ModifierType.Int32);
+        AddSngModifier(collection, "sustain_cutoff_threshold", "+501", ModifierType.Int64, 3);
+
+        Assert.That(collection.Extract("pro_drums", out bool pro), Is.True);
+        Assert.That(pro, Is.True);
+        Assert.That(collection.Extract("chord_snap_threshold", out int snap), Is.True);
+        Assert.That(snap, Is.EqualTo(-1));
+        Assert.That(collection.Extract("sustain_cutoff_threshold", out long cutoff), Is.True);
+        Assert.That(cutoff, Is.EqualTo(50));
+    }
+
+    [Test]
     public void AddSng_UsesSpecifiedStringLengthAndParsesInt64ArraysFromCurrentPosition()
     {
         var collection = new IniModifierCollection();

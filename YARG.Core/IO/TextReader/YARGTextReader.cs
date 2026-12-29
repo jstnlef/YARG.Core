@@ -200,6 +200,12 @@ namespace YARG.Core.IO
             where TChar : unmanaged, IConvertible, IEquatable<TChar>
         {
             GotoNextLine(ref container);
+            // GotoNextLine already consumed the newline and indentation before this first character.
+            if (!container.IsAtEnd() && container.GetSpanOfRemainder()[0].Equals(stopCharacter))
+            {
+                return true;
+            }
+
             while (true)
             {
                 int i = container.GetSpanOfRemainder().IndexOf(stopCharacter);

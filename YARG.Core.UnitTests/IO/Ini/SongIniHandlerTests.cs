@@ -43,6 +43,14 @@ public class SongIniHandlerTests
     }
 
     [Test]
+    public void ReadSongIniFile_FindsSongAfterEmptySection()
+    {
+        var modifiers = ReadSongIni("[other]\n[song]\nname = Kept\n");
+        Assert.That(modifiers.Extract("name", out string name), Is.True);
+        Assert.That(name, Is.EqualTo("Kept"));
+    }
+
+    [Test]
     public void ReadSongIniFile_IgnoresUnknownSectionsAndUnknownModifiers()
     {
         var modifiers = ReadSongIni(
@@ -82,6 +90,19 @@ public class SongIniHandlerTests
             Assert.That(albumTrack, Is.EqualTo(9));
             Assert.That(modifiers.IsEmpty(), Is.True);
         }
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ReadSongIniFile_PrefersCurrentModifiersEvenWhenBlankOrZero(bool currentFirst)
+    {
+        const string current = "pro_drums =\nmultiplier_note = 0\n";
+        const string legacy = "pro_drum = true\nstar_power_note = 103\n";
+        var modifiers = ReadSongIni("[song]\n" + (currentFirst ? current + legacy : legacy + current));
+        Assert.That(modifiers.Extract("pro_drums", out bool pro), Is.True);
+        Assert.That(pro, Is.False);
+        Assert.That(modifiers.Extract("multiplier_note", out int multiplier), Is.True);
+        Assert.That(multiplier, Is.Zero);
     }
 
     [Test]

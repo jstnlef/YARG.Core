@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using YARG.Core.Utility;
 
@@ -25,6 +26,10 @@ namespace YARG.Core.IO.Ini
     {
         public readonly string Output;
         public readonly ModifierType Type;
+
+        internal bool IsChartModifier => Output is "hopo_frequency" or "eighthnote_hopo" or "sustain_cutoff_threshold"
+            or "chord_snap_threshold" or "multiplier_note" or "star_power_note" or "five_lane_drums"
+            or "pro_drums" or "pro_drum" or "diff_drums_real";
 
         public IniModifierOutline(string output, ModifierType type)
         {
@@ -67,9 +72,56 @@ namespace YARG.Core.IO.Ini
                 || DictContains(_int64Arrays, key);
         }
 
+        internal void ResolveChartAliases()
+        {
+            // A modern key wins even when blank or zero, regardless of line order.
+            if (_booleans != null && _booleans.Remove("pro_drum", out bool pro))
+            {
+                _booleans.TryAdd("pro_drums", pro);
+            }
+            if (_int32s != null && _int32s.Remove("star_power_note", out int note))
+            {
+                _int32s.TryAdd("multiplier_note", note);
+            }
+        }
+
+        private void AddChartModifier(in IniModifierOutline outline, string text)
+        {
+            // Chart settings require a complete signed 32-bit value, even for thresholds stored as long.
+            string key = outline.Output;
+            bool valid = int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number);
+            if (outline.Type == ModifierType.Bool)
+            {
+                _booleans ??= new();
+                _booleans[key] = valid ? number != 0 : text.Equals("true", StringComparison.OrdinalIgnoreCase);
+                return;
+            }
+
+            if (!valid)
+            {
+                number = key is "chord_snap_threshold" or "sustain_cutoff_threshold" or "diff_drums_real" ? -1 : 0;
+            }
+            if (outline.Type == ModifierType.Int64)
+            {
+                _int64s ??= new();
+                _int64s[key] = number;
+            }
+            else
+            {
+                _int32s ??= new();
+                _int32s[key] = number;
+            }
+        }
+
         public void Add<TChar>(ref YARGTextContainer<TChar> container, in IniModifierOutline outline, bool isChartFile)
             where TChar : unmanaged, IConvertible
         {
+            if (outline.IsChartModifier)
+            {
+                AddChartModifier(outline, YARGTextReader.ExtractText(ref container, isChartFile));
+                return;
+            }
+
             switch (outline.Type)
             {
                 case ModifierType.String:
@@ -183,6 +235,12 @@ namespace YARG.Core.IO.Ini
 
         public void AddSng(ref YARGTextContainer<byte> container, int length, in IniModifierOutline outline)
         {
+            if (outline.IsChartModifier)
+            {
+                AddChartModifier(outline, Encoding.UTF8.GetString(container.GetSpanOfRemainder().Slice(0, length)).Trim());
+                return;
+            }
+
             switch (outline.Type)
             {
                 case ModifierType.String:

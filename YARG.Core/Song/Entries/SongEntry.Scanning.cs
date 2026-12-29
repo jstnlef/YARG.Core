@@ -77,8 +77,14 @@ namespace YARG.Core.Song
             bool harm1Candidate = false;
             bool harm2 = false;
             bool harm3 = false;
-            while (midiFile.GetNextTrack(out var _, out var track))
+            while (midiFile.GetNextTrack(out var trackNumber, out var track))
             {
+                // GetNextTrack numbers chunks from one. MidReader reserves the first for sync.
+                if (trackNumber == 1)
+                {
+                    continue;
+                }
+
                 if (!track.FindTrackName(out var trackname))
                 {
                     return new ScanUnexpected(ScanResult.MultipleMidiTrackNames);
