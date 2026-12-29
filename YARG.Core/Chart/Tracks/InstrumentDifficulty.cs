@@ -14,6 +14,11 @@ namespace YARG.Core.Chart
         public Difficulty Difficulty { get; }
         internal int BTrackChordSnapThreshold { get; set; }
 
+        // Null for charts built without a source file. An empty source must stay empty
+        // even if YARG generates drum activations during loading.
+        internal IReadOnlyList<(uint Tick, uint Length)>? AuthoredFreestyles { get; set; }
+        internal uint? BTrackCodaTick { get; set; }
+
         public List<TNote>      Notes            { get; } = new();
         public List<Phrase>     Phrases          { get; } = new();
         public List<TextEvent>  TextEvents       { get; } = new();
@@ -59,6 +64,8 @@ namespace YARG.Core.Chart
                 other.TextEvents.Duplicate(), other.RangeShiftEvents.Duplicate())
         {
             BTrackChordSnapThreshold = other.BTrackChordSnapThreshold;
+            AuthoredFreestyles = other.AuthoredFreestyles;
+            BTrackCodaTick = other.BTrackCodaTick;
         }
 
         /// <summary>

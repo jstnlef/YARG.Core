@@ -163,10 +163,7 @@ public class ScanChartGoldenVectorTests
                 var instrument = MapInstrument(entry, part);
                 var difficulty = Enum.Parse<Difficulty>(target.GetProperty("difficulty").GetString()!, true);
                 var chart = entry.LoadChart()!;
-                bool found = drums
-                    ? BTrackHasher.TryCalculateCanonicalDrumTrackHash(chart, difficulty, out var result)
-                    : entry.TryGetBTrackHash(chart, instrument, difficulty, out result);
-                if (!found)
+                if (!BTrackHasher.TryCalculateCanonicalTrackHash(chart, instrument, difficulty, out var result))
                 {
                     mismatches.Add($"{id}: no {instrument}/{difficulty} track");
                     continue;

@@ -108,6 +108,23 @@ namespace YARG.Core.Parsing
             }
         }
 
+        // The first bracketed event is case-sensitive and its contents are not trimmed.
+        // A section name containing "[coda]" is still a section.
+        internal static bool IsBTrackCoda(ReadOnlySpan<char> text, bool isMidi)
+        {
+            text = text.Trim();
+            if ((!isMidi && text.StartsWith("lyric ".AsSpan())) ||
+                text.StartsWith("section ".AsSpan()) || text.StartsWith("section_".AsSpan()) ||
+                text.StartsWith("prc ".AsSpan()) || text.StartsWith("prc_".AsSpan()))
+            {
+                return false;
+            }
+
+            int start = text.IndexOf('[');
+            return start < 0 ? text.SequenceEqual("coda".AsSpan())
+                : text[start..].StartsWith("[coda]".AsSpan()) || text.SequenceEqual("[coda".AsSpan());
+        }
+
         /// <inheritdoc cref="NormalizeTextEvent(ReadOnlySpan{char}, out bool)"/>
         public static ReadOnlySpan<char> NormalizeTextEvent(ReadOnlySpan<char> text)
             => NormalizeTextEvent(text, out _);

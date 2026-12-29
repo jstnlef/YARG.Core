@@ -110,7 +110,30 @@ namespace YARG.Core.Chart.Hashing
             return true;
         }
 
+        /// <summary>
+        /// Writes the standard source track without YARG scoring extensions such as Big Rock Endings.
+        /// All drum kits refer to the same authored track. Requires the loaded source chart,
+        /// since scoring payloads do not retain the original markers.
+        /// </summary>
+        public static bool TryCalculateCanonicalTrackHash(SongChart chart, Instrument instrument, Difficulty difficulty,
+            out BTrackHashResult result)
+        {
+            result = default;
+            if (difficulty is < Difficulty.Easy or > Difficulty.Expert)
+            {
+                return false;
+            }
+
+            return TryCalculateTrackHash(chart, instrument, difficulty, includeExtensions: false, out result);
+        }
+
         public static bool TryCalculateTrackHash(SongChart chart, Instrument instrument, Difficulty difficulty, out BTrackHashResult result)
+        {
+            return TryCalculateTrackHash(chart, instrument, difficulty, includeExtensions: true, out result);
+        }
+
+        private static bool TryCalculateTrackHash(SongChart chart, Instrument instrument, Difficulty difficulty,
+            bool includeExtensions, out BTrackHashResult result)
         {
             result = default;
 
@@ -121,30 +144,34 @@ namespace YARG.Core.Chart.Hashing
                 case Instrument.FiveFretRhythm:
                 case Instrument.FiveFretCoopGuitar:
                 case Instrument.Keys:
-                    if (!chart.GetFiveFretTrack(instrument).TryGetDifficulty(difficulty, out var guitarDifficulty))
-                    {
-                        return false;
-                    }
-                    result = WriteBTrack(chart, guitarDifficulty,
-                        NormalizeGuitarNotes(guitarDifficulty, TryMapFiveFretNote));
-                    break;
-
                 case Instrument.SixFretGuitar:
                 case Instrument.SixFretBass:
                 case Instrument.SixFretRhythm:
                 case Instrument.SixFretCoopGuitar:
                 case Instrument.SixLaneKeys:
-                    if (!chart.GetSixFretTrack(instrument).TryGetDifficulty(difficulty, out var sixFretDifficulty))
+                    bool sixFret = instrument.IsSixFret();
+                    var fretTrack = sixFret ? chart.GetSixFretTrack(instrument) : chart.GetFiveFretTrack(instrument);
+                    if (!fretTrack.TryGetDifficulty(difficulty, out var part))
                     {
                         return false;
                     }
-                    result = WriteBTrack(chart, sixFretDifficulty,
-                        NormalizeGuitarNotes(sixFretDifficulty, TryMapSixFretNote));
+                    // A scoring-only chart lacks the source markers needed for a canonical hash.
+                    if (!includeExtensions && (part.Notes.Count == 0 || part.AuthoredFreestyles == null))
+                    {
+                        return false;
+                    }
+
+                    var frets = NormalizeGuitarNotes(part, sixFret ? TryMapSixFretNote : TryMapFiveFretNote);
+                    result = WriteBTrack(chart, part, frets, includeExtensions: includeExtensions);
                     break;
 
                 case Instrument.FourLaneDrums:
                 case Instrument.ProDrums:
                 case Instrument.FiveLaneDrums:
+                    if (!includeExtensions)
+                    {
+                        return TryCalculateCanonicalDrumTrackHash(chart, difficulty, out result);
+                    }
                     if (!chart.GetDrumsTrack(instrument).TryGetDifficulty(difficulty, out var drumDifficulty))
                     {
                         return false;
@@ -157,11 +184,11 @@ namespace YARG.Core.Chart.Hashing
                     result = WriteBTrack(chart, drumDifficulty, notes, orangeGreenChords);
                     break;
 
-                case Instrument.ProKeys:
+                case Instrument.ProKeys when includeExtensions:
                     return TryCalculateProKeysTrackHash(chart, difficulty, out result);
 
-                case Instrument.Vocals:
-                case Instrument.Harmony:
+                case Instrument.Vocals when includeExtensions:
+                case Instrument.Harmony when includeExtensions:
                     return TryCalculateVocalTrackHash(chart, instrument, difficulty, out result);
 
                 default:
@@ -616,19 +643,6 @@ namespace YARG.Core.Chart.Hashing
                 .ToList();
         }
 
-        private static List<(long Tick, long Length, bool IsCoda)> GetDrumFreestyles(List<Phrase> phrases, List<TextEvent> globalEvents)
-        {
-            var codaTick = FirstCodaTick(globalEvents);
-            return phrases
-                .Where(phrase => phrase.IsDrumFreestyle)
-                .Select(phrase => (
-                    Tick: (long) phrase.Tick,
-                    Length: (long) phrase.TickLength,
-                    IsCoda: codaTick is uint start && phrase.Tick >= start))
-                .OrderBy(phrase => phrase.Tick)
-                .ToList();
-        }
-
         internal static uint? FirstCodaTick(List<TextEvent> globalEvents)
         {
             uint? codaTick = null;
@@ -754,8 +768,17 @@ namespace YARG.Core.Chart.Hashing
             var soloSections = ResolveOverlaps(PruneEmptyPhrases(solos, notes),
                 phrase => phrase.Tick, phrase => phrase.Length, (_, tick, length) => (tick, length));
             var flexLanes = PruneEmptyFlexLanes(GetFlexLanes(track.Phrases), notes);
-            var drumFreestyles = GetDrumFreestyles(track.Phrases, chart.GlobalEvents);
             var rangeShifts = GetRangeShifts(track.RangeShiftEvents);
+
+            var drumFreestyles = track.AuthoredFreestyles;
+            var codaTick = track.BTrackCodaTick;
+            if (drumFreestyles == null)
+            {
+                // Charts constructed without source markers only have gameplay phrases.
+                drumFreestyles = track.Phrases.Where(p => p.IsDrumFreestyle).OrderBy(p => p.Tick)
+                    .Select(p => (p.Tick, p.TickLength)).ToList();
+                codaTick = FirstCodaTick(chart.GlobalEvents);
+            }
 
             // CHNF has no wildcard note type and validates phrases against standard section 9.
             // Mirror sections 4-9 in the YARG extension range so readers can skip them together.
@@ -784,9 +807,9 @@ namespace YARG.Core.Chart.Hashing
             AddListSection(sections, BTrackSectionId.DrumFreestyle + offset, drumFreestyles,
                 (writer, phrase) =>
                 {
-                    writer.Write(phrase.Tick);
-                    writer.Write(phrase.Length);
-                    writer.Write((byte) (phrase.IsCoda ? 1 : 0));
+                    writer.Write((long) phrase.Tick);
+                    writer.Write((long) phrase.Length);
+                    writer.Write(codaTick is uint start && phrase.Tick >= start);
                 });
             AddListSection(sections, BTrackSectionId.RangeShift + offset, rangeShifts,
                 (writer, rangeShift) =>
@@ -924,7 +947,7 @@ namespace YARG.Core.Chart.Hashing
             return sections;
         }
 
-        private static void AddListSection<T>(List<(ulong Id, byte[] Payload)> sections, BTrackSectionId id, List<T> items,
+        private static void AddListSection<T>(List<(ulong Id, byte[] Payload)> sections, BTrackSectionId id, IReadOnlyList<T> items,
             Action<BinaryWriter, T> writeItem)
         {
             if (items.Count == 0)
@@ -935,9 +958,9 @@ namespace YARG.Core.Chart.Hashing
             using var stream = new MemoryStream();
             using var writer = new BinaryWriter(stream);
             writer.Write((uint) items.Count);
-            foreach (var item in items)
+            for (int i = 0; i < items.Count; i++)
             {
-                writeItem(writer, item);
+                writeItem(writer, items[i]);
             }
 
             sections.Add(((ulong) id, stream.ToArray()));

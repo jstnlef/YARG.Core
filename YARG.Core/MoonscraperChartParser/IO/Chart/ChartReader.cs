@@ -441,7 +441,12 @@ namespace MoonscraperChartEditor.Song.IO
                     if (typeCodeText[0] == 'E')
                     {
                         // Get event text
-                        var eventText = TextEvents.NormalizeTextEvent(remaining.TrimOnce('"').Trim());
+                        var rawText = remaining.TrimOnce('"').Trim();
+                        if (TextEvents.IsBTrackCoda(rawText, isMidi: false))
+                        {
+                            song.BTrackCodaTick ??= tick;
+                        }
+                        var eventText = TextEvents.NormalizeTextEvent(rawText);
 
                         // Check for section events
                         if (TextEvents.TryParseSectionEvent(eventText, out var sectionName))
@@ -579,6 +584,11 @@ namespace MoonscraperChartEditor.Song.IO
 
                                 var phraseLengthText = remaining.GetNextWord(out remaining);
                                 uint phraseLength = (uint) FastInt32Parse(phraseLengthText);
+
+                                if (phraseType == ChartIOHelper.PHRASE_DRUM_FILL)
+                                {
+                                    (chart.Freestyles ??= new()).Add((tick, phraseLength));
+                                }
 
                                 if (specialPhraseProcessDict.TryGetValue(phraseType, out var processFn))
                                 {

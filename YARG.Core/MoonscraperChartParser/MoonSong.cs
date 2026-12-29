@@ -20,6 +20,9 @@ namespace MoonscraperChartEditor.Song
         /// </summary>
         public bool UsesMidiNaturalHopoSubsetException;
 
+        // Only an EVENTS text marker starts a coda in BTrack. Gameplay also accepts lyrics.
+        public uint? BTrackCodaTick;
+
         // Charts
         private readonly MoonChart[] charts;
 

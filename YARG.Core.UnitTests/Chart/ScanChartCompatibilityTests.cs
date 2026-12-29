@@ -7,6 +7,7 @@ using NUnit.Framework;
 using YARG.Core.Chart;
 using YARG.Core.Chart.Hashing;
 using YARG.Core.Parsing;
+using YARG.Core.Replays;
 using YARG.Core.UnitTests.Parsing;
 
 namespace YARG.Core.UnitTests.Chart;
@@ -375,6 +376,110 @@ public class ScanChartCompatibilityTests
             (0, 240),
         }));
         AssertHashMatchesStrippedFile(result);
+    }
+
+    [Test]
+    public void DotChartDrums_GeneratedActivationsStayOutOfFreestyles()
+    {
+        var lines = Enumerable.Range(0, 53).Select(i => $"{i * 480} = N 1 0").Prepend("0 = S 2 1920");
+        var text = ChartText.Chart(ChartText.SongSection(480), ChartText.SyncSection(),
+            ChartText.Section("Events"), ChartText.Section("ExpertDrums", lines.ToArray()));
+        var chart = SongChart.FromDotChart(ParseSettings.Default_Chart, text.AsSpan());
+
+        Assert.That(chart.FourLaneDrums.GetDifficulty(Difficulty.Expert).Phrases.Any(p => p.Type == PhraseType.DrumFill), Is.True);
+        Assert.That(BTrackHasher.TryCalculateCanonicalDrumTrackHash(chart, Difficulty.Expert, out var result), Is.True);
+        Assert.That(ReadDrumFreestyles(result.BTrack), Is.Empty);
+    }
+
+    [Test]
+    public void MidiDrums_OnlyNote120DefinesAnAuthoredFreestyle()
+    {
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART DRUMS"),
+                NoteOn(0, 96), NoteOff(1, 96),
+                NoteOn(9, 121), NoteOff(10, 121),
+                NoteOn(10, 120), NoteOn(0, 121), NoteOff(5, 121), NoteOff(5, 120)));
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, midi);
+
+        Assert.That(chart.FourLaneDrums.GetDifficulty(Difficulty.Expert).Phrases.Any(p => p.Tick == 10), Is.True);
+        Assert.That(BTrackHasher.TryCalculateCanonicalDrumTrackHash(chart, Difficulty.Expert, out var result), Is.True);
+        Assert.That(ReadDrumFreestyles(result.BTrack), Is.EqualTo(new[] { (30L, 10L, (byte) 0) }));
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void MidiGuitar_FreestylesKeepTheirWrittenRangeAndOnlyTextStartsACoda(bool lyric)
+    {
+        BaseTextEvent marker = lyric
+            ? new Melanchall.DryWetMidi.Core.LyricEvent("[coda]")
+            : new Melanchall.DryWetMidi.Core.TextEvent("[coda]");
+        marker.DeltaTime = 100;
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("EVENTS"), marker),
+            new TrackChunk(new SequenceTrackNameEvent("PART GUITAR"),
+                NoteOn(0, 96), NoteOff(1, 96),
+                NoteOn(9, 120), NoteOff(40, 120),
+                NoteOn(50, 120), NoteOff(80, 120),
+                NoteOn(20, 97), NoteOff(1, 97)));
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, midi);
+        var result = Hash(chart, Instrument.FiveFretGuitar);
+
+        Assert.That(ReadDrumFreestyles(result.BTrack), Is.EqualTo(new[]
+        {
+            (10L, 40L, (byte) 0), (100L, 80L, (byte) (lyric ? 0 : 1)),
+        }));
+        Assert.That(ReadSectionPhrases(result.BTrack, 0x59410301), Is.EqualTo(new[] { (100L, 80L) }));
+
+        Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(chart, Instrument.FiveFretGuitar, Difficulty.Expert,
+            out var canonical), Is.True);
+        Assert.That(ReadDrumFreestyles(canonical.BTrack), Is.EqualTo(ReadDrumFreestyles(result.BTrack)));
+        Assert.That(ReadSectionIds(canonical.BTrack), Has.All.LessThanOrEqualTo(9ul));
+        Assert.That(canonical.Hash, Is.Not.EqualTo(result.Hash));
+    }
+
+    [Test]
+    public void CanonicalTrackHash_RequiresAnAuthoredTrack()
+    {
+        var text = ChartText.Chart(ChartText.SongSection(), ChartText.SyncSection(), ChartText.Section("Events"),
+            ChartText.Section("ExpertSingle", "0 = N 0 0", "100 = S 64 40"));
+        var chart = SongChart.FromDotChart(ParseSettings.Default_Chart, text.AsSpan());
+        var scoring = ScoringChartIO.Deserialize(ScoringChartIO.Serialize(chart));
+
+        Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(chart, Instrument.FiveFretGuitar, Difficulty.Expert, out _), Is.True);
+        Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(chart, Instrument.FiveFretGuitar, Difficulty.Hard, out _), Is.False);
+        Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(scoring, Instrument.FiveFretGuitar, Difficulty.Expert, out _), Is.False);
+    }
+
+    [Test]
+    public void DotChartGuitar_FreestyleDoesNotRequireAPlayableEnding()
+    {
+        var result = CalculateDotChartHash("ExpertSingle", Instrument.FiveFretGuitar,
+            "0 = N 0 0", "100 = S 64 40");
+        Assert.That(ReadDrumFreestyles(result.BTrack), Is.EqualTo(new[] { (100L, 40L, (byte) 0) }));
+        Assert.That(ReadSectionIds(result.BTrack), Does.Not.Contain(0x59410301ul));
+    }
+
+    [TestCase("coda", true)]
+    [TestCase("prefix [coda] suffix", true)]
+    [TestCase("section [coda]", false)]
+    [TestCase("lyric [coda]", false)]
+    [TestCase("[CODA]", false)]
+    [TestCase("[ coda ]", false)]
+    public void DotChartFreestyles_UseFirstCodaEventAndStayOnTheirDifficulty(string marker, bool isCoda)
+    {
+        var text = ChartText.Chart(ChartText.SongSection(480), ChartText.SyncSection(),
+            ChartText.Section("Events", $"100 = E \"{marker}\"", "200 = E \"coda\""),
+            ChartText.Section("ExpertSingle", "0 = N 0 0", "100 = S 64 40", "200 = S 64 20"),
+            ChartText.Section("HardSingle", "0 = N 0 0"));
+        var chart = SongChart.FromDotChart(ParseSettings.Default_Chart, text.AsSpan());
+
+        Assert.That(ReadDrumFreestyles(Hash(chart, Instrument.FiveFretGuitar).BTrack), Is.EqualTo(new[]
+        {
+            (100L, 40L, (byte) (isCoda ? 1 : 0)), (200L, 20L, (byte) 1),
+        }));
+        Assert.That(ReadDrumFreestyles(Hash(chart, Instrument.FiveFretGuitar, Difficulty.Hard).BTrack), Is.Empty);
     }
 
     [Test]

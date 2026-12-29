@@ -172,7 +172,11 @@ namespace YARG.Core.Chart
             var phrases = GetPhrases(moonChart, validatePhrase);
             var textEvents = GetTextEvents(moonChart);
 
-            var chart = new InstrumentDifficulty<TNote>(instrument, difficulty, notes, phrases, textEvents);
+            var chart = new InstrumentDifficulty<TNote>(instrument, difficulty, notes, phrases, textEvents)
+            {
+                AuthoredFreestyles = moonChart.Freestyles is { } markers ? markers : Array.Empty<(uint, uint)>(),
+                BTrackCodaTick = _moonSong.BTrackCodaTick,
+            };
 
             if (finalPassDelegate is not null)
             {

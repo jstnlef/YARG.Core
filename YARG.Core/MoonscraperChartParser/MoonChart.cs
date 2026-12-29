@@ -31,6 +31,9 @@ namespace MoonscraperChartEditor.Song
         /// </summary>
         public List<MoonAnimation> animations { get; private set; } = new();
 
+        // Preserve the written markers before gameplay merges fills and validates endings.
+        public List<(uint Tick, uint Length)>? Freestyles;
+
         public bool IsEmpty => notes.Count == 0 && specialPhrases.Count == 0 && events.Count == 0;
 
         /// <summary>
@@ -51,6 +54,7 @@ namespace MoonscraperChartEditor.Song
             notes.Clear();
             events.Clear();
             specialPhrases.Clear();
+            Freestyles = null;
         }
 
         public void Add(MoonNote note)

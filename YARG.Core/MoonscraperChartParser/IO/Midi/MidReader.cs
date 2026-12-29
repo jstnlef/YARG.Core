@@ -140,6 +140,7 @@ namespace MoonscraperChartEditor.Song.IO
 
             // Whether a drums tom marker covers a note, which makes the drums pro
             public bool tomMarker;
+            public List<(uint Tick, uint Length)>? freestyles;
         }
 
         public static MoonSong ReadMidi(string path)
@@ -392,6 +393,10 @@ namespace MoonscraperChartEditor.Song.IO
                 if (MidIOHelper.IsTextEvent(trackEvent, out var text))
                 {
                     // Get event text
+                    if (text is Melanchall.DryWetMidi.Core.TextEvent && TextEvents.IsBTrackCoda(text.Text, isMidi: true))
+                    {
+                        song.BTrackCodaTick ??= (uint) absoluteTime;
+                    }
                     var eventText = TextEvents.NormalizeTextEvent(text.Text);
 
                     // Check for section events
@@ -641,9 +646,13 @@ namespace MoonscraperChartEditor.Song.IO
             // If this specific track does not have a difficulty assigned to it, clear all difficulties
             if (trackDifficulty is null)
             {
+                // MIDI markers are shared across difficulties and completed in note-off order.
+                processParams.freestyles?.Sort();
                 foreach (var difficulty in EnumExtensions<MoonSong.Difficulty>.Values)
                 {
-                    song.GetChart(instrument, difficulty).notes.TrimExcess();
+                    var chart = song.GetChart(instrument, difficulty);
+                    chart.notes.TrimExcess();
+                    chart.Freestyles = processParams.freestyles;
                 }
             }
             else
@@ -667,6 +676,14 @@ namespace MoonscraperChartEditor.Song.IO
             processParams.timedEvent.midiEvent = noteStart;
             processParams.timedEvent.startTick = startTick;
             processParams.timedEvent.endTick = absoluteTick;
+
+            // Only 120 defines a freestyle in BTrack. Gameplay accepts 121–124 as drum fills too.
+            if (noteStart.NoteNumber == MidIOHelper.DRUM_FILL_NOTE_0 &&
+                MoonSong.InstrumentToChartGameMode(processParams.instrument) is
+                    MoonChart.GameMode.Guitar or MoonChart.GameMode.GHLGuitar or MoonChart.GameMode.Drums)
+            {
+                (processParams.freestyles ??= new()).Add(((uint) startTick, (uint) (absoluteTick - startTick)));
+            }
 
             // A marker between note-on and note-off cannot turn an earlier note into an open.
             if (map == GuitarNoteProcessMap_EnhancedOpens && !enabledAtStart)
