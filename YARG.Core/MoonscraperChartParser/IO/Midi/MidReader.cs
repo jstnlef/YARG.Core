@@ -14,7 +14,7 @@ using YARG.Core.Parsing;
 namespace MoonscraperChartEditor.Song.IO
 {
     using ActiveNotes = Dictionary<int, (NoteEvent note, long tick, bool modifierEnabled)>;
-    using SysExEventQueue = List<(PhaseShiftSysEx sysex, long tick)>;
+    using SysExStarts = List<(PhaseShiftSysEx sysex, long tick)>;
 
     // Gameplay applies the sustain cutoff and kit conversions before creating DrumNotes.
     // Keep the authored MIDI data through marker processing and the BTrack projection.
@@ -573,7 +573,7 @@ namespace MoonscraperChartEditor.Song.IO
             }
 
             var activeNotes = new ActiveNotes();
-            var unpairedSysexQueue = new SysExEventQueue();
+            var unpairedSysex = new SysExStarts();
 
             var gameMode = MoonSong.InstrumentToChartGameMode(instrument);
 
@@ -619,12 +619,12 @@ namespace MoonscraperChartEditor.Song.IO
                 }
                 else if (trackEvent is SysExEvent sysex)
                 {
-                    ProcessSysExEvent(ref processParams, unpairedSysexQueue, sysex, absoluteTick);
+                    ProcessSysExEvent(ref processParams, unpairedSysex, sysex, absoluteTick);
                 }
             }
 
             YargLogger.Assert(activeNotes.Count == 0, "Chart contains unpaired note events!");
-            YargLogger.Assert(unpairedSysexQueue.Count == 0, "Chart contains unpaired SysEx events!");
+            YargLogger.Assert(unpairedSysex.Count == 0, "Chart contains unpaired SysEx events!");
 
             // Apply SysEx events first
             // These are separate to prevent forcing issues on open notes marked via SysEx
@@ -758,7 +758,7 @@ namespace MoonscraperChartEditor.Song.IO
             }
         }
 
-        private static void ProcessSysExEvent(ref EventProcessParams processParams, SysExEventQueue unpairedSysex,
+        private static void ProcessSysExEvent(ref EventProcessParams processParams, SysExStarts unpairedSysex,
             SysExEvent sysex, long absoluteTick)
         {
             if (!PhaseShiftSysEx.TryParse(sysex, out var psEvent))
@@ -778,22 +778,27 @@ namespace MoonscraperChartEditor.Song.IO
 
             if (psEvent.phraseValue == PhaseShiftSysEx.PhraseValue.Start)
             {
-                // Check for duplicates
-                if (TryFindMatchingSysEx(unpairedSysex, psEvent, out _, out _, out _))
-                    YargLogger.LogFormatDebug("Found duplicate SysEx start event at tick {0}!", absoluteTick);
-                else
-                    unpairedSysex.Add((psEvent, absoluteTick));
+                unpairedSysex.Add((psEvent, absoluteTick));
+                return;
             }
-            else if (psEvent.phraseValue == PhaseShiftSysEx.PhraseValue.End)
-            {
-                if (!TryFindMatchingSysEx(unpairedSysex, psEvent, out var sysexStart, out long startTick, out int startIndex))
-                {
-                    YargLogger.LogFormatDebug("Found PS SysEx end with no corresponding start at tick {0}!", absoluteTick);
-                    return;
-                }
-                unpairedSysex.RemoveAt(startIndex);
 
-                processParams.timedEvent.midiEvent = sysexStart;
+            if (psEvent.phraseValue != PhaseShiftSysEx.PhraseValue.End)
+            {
+                return;
+            }
+
+            // A new phrase can start before the previous end at the same tick.
+            // Pair each end with the latest start of its kind and difficulty.
+            for (int i = unpairedSysex.Count - 1; i >= 0; i--)
+            {
+                var (start, startTick) = unpairedSysex[i];
+                if (!start.MatchesWith(psEvent))
+                {
+                    continue;
+                }
+
+                unpairedSysex.RemoveAt(i);
+                processParams.timedEvent.midiEvent = start;
                 processParams.timedEvent.startTick = startTick;
                 processParams.timedEvent.endTick = absoluteTick;
 
@@ -801,7 +806,10 @@ namespace MoonscraperChartEditor.Song.IO
                 {
                     processFn(ref processParams);
                 }
+                return;
             }
+
+            YargLogger.LogFormatDebug("Found PS SysEx end with no corresponding start at tick {0}!", absoluteTick);
         }
 
         private static bool TryCompleteNote(ActiveNotes activeNotes, NoteEvent note, long tick,
@@ -830,26 +838,6 @@ namespace MoonscraperChartEditor.Song.IO
 
             noteStart = null;
             startTick = -1;
-            return false;
-        }
-
-        private static bool TryFindMatchingSysEx(SysExEventQueue unpairedSysex, PhaseShiftSysEx sysexToMatch,
-            [NotNullWhen(true)] out PhaseShiftSysEx? matchingSysex, out long matchTick, out int matchIndex)
-        {
-            for (int i = 0; i < unpairedSysex.Count; i++)
-            {
-                var queued = unpairedSysex[i];
-                if (queued.sysex.MatchesWith(sysexToMatch))
-                {
-                    (matchingSysex, matchTick) = queued;
-                    matchIndex = i;
-                    return true;
-                }
-            }
-
-            matchingSysex = null;
-            matchTick = -1;
-            matchIndex = -1;
             return false;
         }
 

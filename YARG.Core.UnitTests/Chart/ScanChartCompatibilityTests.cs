@@ -306,6 +306,36 @@ public class ScanChartCompatibilityTests
         }));
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MidiBass_OverlappingOpenMarkersCloseTheLatestMatchingStart(bool closeOuter)
+    {
+        static NormalSysExEvent Open(long delta, byte difficulty, bool start) =>
+            new(new byte[] { 0x50, 0x53, 0, 0, difficulty, 1, (byte) (start ? 1 : 0), 0xF7 }) { DeltaTime = delta };
+
+        // The second Expert start precedes the end at the same tick. Hard has its own pair.
+        var bass = new TrackChunk(new SequenceTrackNameEvent("PART BASS"),
+            Open(0, 3, true), NoteOn(0, 96), NoteOff(1, 96),
+            Open(239, 3, true), Open(0, 2, true), Open(0, 3, false),
+            NoteOn(0, 96), NoteOff(1, 96), Open(1, 2, false));
+        if (closeOuter)
+        {
+            bass.Events.Add(Open(238, 3, false));
+        }
+        bass.Events.Add(NoteOn(closeOuter ? 0 : 238, 96));
+        bass.Events.Add(NoteOff(1, 96));
+
+        var midi = new MidiFile(new TrackChunk(new SetTempoEvent(500000)), bass);
+        var chart = SongChart.FromMidi(ParseSettings.Default_Midi, midi);
+        var notes = chart.FiveFretBass.GetDifficulty(Difficulty.Expert).Notes;
+        var first = closeOuter ? FiveFretGuitarFret.Open : FiveFretGuitarFret.Green;
+        Assert.That(notes.Select(n => (FiveFretGuitarFret) n.Fret),
+            Is.EqualTo(new[] { first, FiveFretGuitarFret.Open, FiveFretGuitarFret.Green }));
+        Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(chart, Instrument.FiveFretBass,
+            Difficulty.Expert, out var canonical), Is.True);
+        Assert.That(ReadNotes(canonical.BTrack).Select(n => n.Type), Is.EqualTo(new[] { closeOuter ? 1u : 2u, 1u, 2u }));
+    }
+
     [Test]
     public void MidiGuitar_GameplaySnapKeepsAuthoredLengthsForCanonicalHash()
     {
