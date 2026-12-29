@@ -170,6 +170,55 @@ public class ScanChartCompatibilityTests
         Assert.That(game.Hash, Is.Not.EqualTo(canonical.Hash));
     }
 
+    [TestCase(480, -1, 161)]
+    [TestCase(193, -2, 65)]
+    [TestCase(480, 160, 160)]
+    [TestCase(480, 0, 0)]
+    public void MidiSustains_RespectInclusiveCutoffOnFretsAndDrums(int resolution, int setting, int cutoff)
+    {
+        int[] lengths = { 1, 64, 65, 66, 160, 161, 162 };
+        TrackChunk Track(string name)
+        {
+            var track = new TrackChunk(new SequenceTrackNameEvent(name));
+            foreach (int length in lengths)
+            {
+                track.Events.Add(NoteOn(240, 97));
+                track.Events.Add(NoteOff(length, 97));
+            }
+            return track;
+        }
+
+        var midi = new MidiFile(new TrackChunk(new SetTempoEvent(500000)), Track("PART GUITAR"), Track("PART DRUMS"))
+        {
+            TimeDivision = new TicksPerQuarterNoteTimeDivision((short) resolution),
+        };
+        var settings = ParseSettings.Default_Midi;
+        settings.SustainCutoffThreshold = setting;
+        var chart = SongChart.FromMidi(settings, midi);
+        var expected = lengths.Select(length => length <= cutoff ? 0L : length).ToArray();
+        var playable = chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Notes;
+        Assert.That(playable.Select(note => note.TickLength), Is.EqualTo(expected));
+
+        foreach (var instrument in new[] { Instrument.FiveFretGuitar, Instrument.FourLaneDrums })
+        {
+            Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(chart, instrument, Difficulty.Expert, out var result), Is.True);
+            Assert.That(ReadNotes(result.BTrack).Select(note => note.Length), Is.EqualTo(expected), instrument.ToString());
+        }
+    }
+
+    [Test]
+    public void DotChartSustains_OnlyCutAtTheConfiguredThreshold()
+    {
+        var text = ChartText.Chart(ChartText.SongSection(480), ChartText.SyncSection(),
+            ChartText.Section("ExpertSingle", "0 = N 0 10", "240 = N 1 11"));
+        var settings = ParseSettings.Default_Chart;
+        settings.SustainCutoffThreshold = 10;
+        var chart = SongChart.FromDotChart(settings, text.AsSpan());
+        Assert.That(BTrackHasher.TryCalculateCanonicalTrackHash(chart, Instrument.FiveFretGuitar, Difficulty.Expert,
+            out var result), Is.True);
+        Assert.That(ReadNotes(result.BTrack).Select(note => note.Length), Is.EqualTo(new long[] { 0, 11 }));
+    }
+
     [Test]
     public void MidiDrums_TomLookbackUsesRawDurationBeforeCutoff()
     {

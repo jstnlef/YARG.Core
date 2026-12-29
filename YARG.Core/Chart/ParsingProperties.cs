@@ -109,7 +109,9 @@ namespace YARG.Core.Chart
         /// </summary>
         /// <remarks>
         /// Uses the <c>sustain_cutoff_threshold</c> tag from song.ini files.<br/>
-        /// Defaults to a 1/12th note in .mid, and 0 in .chart.
+        /// Five- and six-fret tracks and standard drums drop sustains at or below this length.
+        /// Negative values use the format default (one third of a beat, rounded down,
+        /// plus one tick for MIDI, zero for .chart). Zero disables the cutoff.
         /// </remarks>
         public long SustainCutoffThreshold;
 

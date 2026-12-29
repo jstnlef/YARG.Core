@@ -121,6 +121,7 @@ namespace MoonscraperChartEditor.Song.IO
             public MoonSong.Difficulty? trackDifficulty;
 
             public ParseSettings settings;
+            public long sustainCutoff;
             public TimedMidiEvent timedEvent;
 
             public Dictionary<int, EventProcessFn>                        noteProcessMap;
@@ -193,16 +194,6 @@ namespace MoonscraperChartEditor.Song.IO
                 // +1 for a small bit of leniency
                 ? (uint)settings.HopoThreshold + 1
                 : (song.resolution / 3) + 1;
-
-            if (settings.SustainCutoffThreshold <= ParseSettings.SETTING_DEFAULT)
-            {
-                settings.SustainCutoffThreshold = song.resolution / 3;
-            }
-            else if (settings.SustainCutoffThreshold == 0)
-            {
-                // Limit minimum cutoff to 1 tick, non - sustain notes created by charting programs are 1 tick
-                settings.SustainCutoffThreshold = 1;
-            }
 
             // The sync track is the very first track in the file
             var syncChunk = midi.Chunks[0];
@@ -558,6 +549,17 @@ namespace MoonscraperChartEditor.Song.IO
 
         }
 
+        private static long GetSustainCutoff(MoonChart.GameMode mode, long setting, uint resolution)
+        {
+            if (mode is MoonChart.GameMode.Guitar or MoonChart.GameMode.GHLGuitar or MoonChart.GameMode.Drums)
+            {
+                return setting < 0 ? resolution / 3 + 1 : setting;
+            }
+
+            // Pro instruments and Elite Drums still keep notes exactly at their threshold.
+            return (setting < 0 ? resolution / 3 : setting) - 1;
+        }
+
         private static void ReadNotes(ref ParseSettings settings, TrackChunk track, MoonSong song,
             MoonSong.MoonInstrument instrument, MoonSong.Difficulty? trackDifficulty = null)
         {
@@ -581,6 +583,7 @@ namespace MoonscraperChartEditor.Song.IO
                 instrument = instrument,
                 trackDifficulty = trackDifficulty,
                 settings = settings,
+                sustainCutoff = GetSustainCutoff(gameMode, settings.SustainCutoffThreshold, song.resolution),
                 noteProcessMap = GetNoteProcessDict(gameMode),
                 phraseProcessMap = GetPhraseProcessDict(settings.StarPowerNote, gameMode),
                 animationProcessMap = GetAnimationProcessDict(gameMode),
@@ -871,7 +874,7 @@ namespace MoonscraperChartEditor.Song.IO
             var timedEvent = eventProcessParams.timedEvent;
             uint tick = (uint)timedEvent.startTick;
             uint sus = (uint)timedEvent.length;
-            if (sustainCutoff && sus < eventProcessParams.settings.SustainCutoffThreshold)
+            if (sustainCutoff && sus <= eventProcessParams.sustainCutoff)
             {
                 sus = 0;
             }

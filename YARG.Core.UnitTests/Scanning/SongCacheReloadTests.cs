@@ -45,6 +45,32 @@ public class SongCacheReloadTests
         Assert.That(Scan(quick: false).Single().VocalScrollSpeedScalingFactor, Is.EqualTo(expected));
     }
 
+    [TestCase("", 0)]
+    [TestCase("sustain_cutoff_threshold = 160", 161)]
+    [TestCase("sustain_cutoff_threshold = 0", 161)]
+    public void MidiSustainCutoff_PreservesDefaultAndExplicitValuesAcrossScans(string setting, int expected)
+    {
+        var song = Directory.CreateDirectory(Path.Combine(_root, "library", "guitar")).FullName;
+        File.WriteAllText(Path.Combine(song, "song.ini"), $"[song]\nname = Guitar\nartist = Test\nsong_length = 2000\n{setting}\n");
+        File.WriteAllBytes(Path.Combine(song, "song.wav"), TestAudioFiles.Wav(2));
+        var midi = new MidiFile(
+            new TrackChunk(new SetTempoEvent(500000)),
+            new TrackChunk(new SequenceTrackNameEvent("PART GUITAR"),
+                new NoteOnEvent((SevenBitNumber) 96, (SevenBitNumber) 100),
+                new NoteOffEvent { NoteNumber = (SevenBitNumber) 96, DeltaTime = 161 }))
+        {
+            TimeDivision = new TicksPerQuarterNoteTimeDivision(480),
+        };
+        midi.Write(Path.Combine(song, "notes.mid"));
+
+        foreach (bool quick in new[] { false, true })
+        {
+            var chart = Scan(quick).Single().LoadChart()!;
+            Assert.That(chart.FiveFretGuitar.GetDifficulty(Difficulty.Expert).Notes.Single().TickLength, Is.EqualTo(expected));
+        }
+        Assert.That(CacheHandler.Progress.Stage, Is.EqualTo(ScanStage.LoadingCache));
+    }
+
     [Test]
     public void DrumHashSettings_SurviveReopeningCache()
     {

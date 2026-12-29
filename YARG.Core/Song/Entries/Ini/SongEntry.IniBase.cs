@@ -318,11 +318,10 @@ namespace YARG.Core.Song
                 }
             }
 
-            // .chart defaults to no sustain cutoff whatsoever if the ini does not define the value.
-            // Since a failed `Extract` sets the value to zero, we need no additional work unless it's .mid
-            if (!modifiers.Extract("sustain_cutoff_threshold", out entry._settings.SustainCutoffThreshold) && entry._chartFormat != ChartFormat.Chart)
+            // Preserve an explicit zero. The reader resolves omitted cutoffs by format and instrument.
+            if (!modifiers.Extract("sustain_cutoff_threshold", out entry._settings.SustainCutoffThreshold))
             {
-                entry._settings.SustainCutoffThreshold = resolution.Value / 3;
+                entry._settings.SustainCutoffThreshold = ParseSettings.SETTING_DEFAULT;
             }
 
             if (entry._chartFormat == ChartFormat.Mid || entry._chartFormat == ChartFormat.Midi)

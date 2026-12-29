@@ -728,6 +728,19 @@ public class MidReaderProcessListsTests
     }
 
     [Test]
+    public void SustainCutoff_UsesSeparateRulesForRegularAndProKeys()
+    {
+        const int length = Resolution / 3;
+        var midi = MakeMidi(
+            MakeTrack(MidIOHelper.KEYS_TRACK, Note(0, length, 96)),
+            MakeTrack(MidIOHelper.PRO_KEYS_EXPERT, Note(0, length, MidIOHelper.PRO_KEYS_RANGE_START)));
+
+        var song = MidReader.ReadMidi(midi);
+        Assert.That(song.GetChart(MoonInstrument.Keys, Difficulty.Expert).notes.Single().length, Is.Zero);
+        Assert.That(song.GetChart(MoonInstrument.ProKeys, Difficulty.Expert).notes.Single().length, Is.EqualTo(length));
+    }
+
+    [Test]
     public void ProKeysSplitDifficultyTrack_OnlyPopulatesMatchingDifficulty()
     {
         var key = MidIOHelper.PRO_KEYS_RANGE_START;

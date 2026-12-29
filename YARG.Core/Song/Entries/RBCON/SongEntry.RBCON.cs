@@ -590,10 +590,9 @@ namespace YARG.Core.Song
                     return resolution.Error;
                 }
 
-                entry._settings.SustainCutoffThreshold = resolution.Value / 3;
                 if (entry._settings.HopoThreshold == -1)
                 {
-                    entry._settings.HopoThreshold = entry._settings.SustainCutoffThreshold;
+                    entry._settings.HopoThreshold = resolution.Value / 3;
                 }
 
                 int sparseCandidates = mainCandidates | updateCandidates | upgradeCandidates;
