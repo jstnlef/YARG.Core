@@ -148,11 +148,15 @@ public class ScanChartCompatibilityTests
         Assert.That(result.BTrack, Is.EqualTo(expected.BTrack));
     }
 
-    [Test]
-    public void MidiGuitar_TempoPreservesDoublePrecision()
+    // Reference TrackHashes from scan-chart v9. 307200 gives 195.3125 BPM, which rounds up.
+    [TestCase(499999, "JuNMNQmSSnOcJ5loj4W1niOlY9vU7MQZK-RtMemomls")]
+    [TestCase(500000, "JuNMNQmSSnOcJ5loj4W1niOlY9vU7MQZK-RtMemomls")]
+    [TestCase(500001, "JuNMNQmSSnOcJ5loj4W1niOlY9vU7MQZK-RtMemomls")]
+    [TestCase(307200, "D_WK8udafdK_BFYwU9SHPnowne9312rB_dt2FEjKzWc")]
+    public void MidiGuitar_OnlyTrackHashRoundsTempo(int microseconds, string expectedHash)
     {
         var midi = new MidiFile(
-            new TrackChunk(new SetTempoEvent(500001)),
+            new TrackChunk(new SetTempoEvent(microseconds)),
             new TrackChunk(
                 new SequenceTrackNameEvent("PART GUITAR"),
                 NoteOn(0, 96),
@@ -162,7 +166,34 @@ public class ScanChartCompatibilityTests
         };
 
         var chart = SongChart.FromMidi(ParseSettings.Default_Midi, midi);
-        Assert.That(chart.SyncTrack.Tempos[0].BeatsPerMinute, Is.EqualTo(60_000_000d / 500001));
+        var result = Hash(chart, Instrument.FiveFretGuitar);
+        var tempo = ReadSection(result.BTrack, 2, reader =>
+            (reader.ReadUInt32(), reader.ReadInt64(), reader.ReadDouble()));
+        double bpm = 60_000_000d / microseconds;
+        Assert.That(chart.SyncTrack.Tempos[0].BeatsPerMinute, Is.EqualTo(bpm));
+        Assert.That(tempo, Is.EqualTo((1u, 0L, bpm)));
+        Assert.That(result.Hash, Is.EqualTo(expectedHash));
+    }
+
+    [Test]
+    public void MidiGuitar_TrackHashRoundsLaterTemposAndPreservesTheirTicks()
+    {
+        static BTrackHashResult WithTempoChange(long tick, int microseconds)
+        {
+            var midi = new MidiFile(
+                new TrackChunk(new SetTempoEvent(500000), new SetTempoEvent(microseconds) { DeltaTime = tick }),
+                new TrackChunk(new SequenceTrackNameEvent("PART GUITAR"), NoteOn(960, 96), NoteOff(1, 96)))
+            {
+                TimeDivision = new TicksPerQuarterNoteTimeDivision(480),
+            };
+            return Hash(SongChart.FromMidi(ParseSettings.Default_Midi, midi), Instrument.FiveFretGuitar);
+        }
+
+        var exact = WithTempoChange(480, 400000);
+        var rounded = WithTempoChange(480, 400001);
+        Assert.That(rounded.BTrack, Is.Not.EqualTo(exact.BTrack));
+        Assert.That(rounded.Hash, Is.EqualTo(exact.Hash));
+        Assert.That(WithTempoChange(481, 400001).Hash, Is.Not.EqualTo(exact.Hash));
     }
 
     [Test]

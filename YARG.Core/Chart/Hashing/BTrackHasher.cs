@@ -10,7 +10,7 @@ namespace YARG.Core.Chart.Hashing
 {
     /// <summary>
     /// Writes a CHNF/20260801 BTrack and its TrackHash.
-    /// Sections 1–9 follow https://rhinestone-guide-ff8.notion.site/BTrack-Specification-38d2fadb443280a9b0b2ce54efee14af
+    /// Sections 1–9 are defined at https://docs.enchor.us/share/e7g7a5j1ot/p/btrack-and-trackhash-nH5r77Xho2
     /// YARG extensions use the unknown-section range.
     /// </summary>
     public static class BTrackHasher
@@ -998,7 +998,7 @@ namespace YARG.Core.Chart.Hashing
             return stream.ToArray();
         }
 
-        private static byte[] WriteHashInputBytes(List<(ulong Id, byte[] Payload)> sections)
+        internal static byte[] WriteHashInputBytes(List<(ulong Id, byte[] Payload)> sections)
         {
             using var stream = new MemoryStream();
             using var writer = new BinaryWriter(stream);
@@ -1010,7 +1010,22 @@ namespace YARG.Core.Chart.Hashing
 
             foreach (var section in sections)
             {
-                writer.Write(section.Payload);
+                if (section.Id != (ulong) BTrackSectionId.TempoMarker)
+                {
+                    writer.Write(section.Payload);
+                    continue;
+                }
+
+                // TrackHash rounds BPM half up to three decimals. The physical BTrack keeps the exact doubles.
+                using var reader = new BinaryReader(new MemoryStream(section.Payload, writable: false));
+                uint count = reader.ReadUInt32();
+                writer.Write(count);
+                for (uint i = 0; i < count; i++)
+                {
+                    writer.Write(reader.ReadInt64());
+                    double bpm = reader.ReadDouble();
+                    writer.Write(Math.Floor(bpm * 1000d + 0.5d) / 1000d);
+                }
             }
 
             return stream.ToArray();
