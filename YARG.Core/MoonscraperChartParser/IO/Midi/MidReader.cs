@@ -968,14 +968,25 @@ namespace MoonscraperChartEditor.Song.IO
             {
                 foreach (var diff in EnumExtensions<MoonSong.Difficulty>.Values)
                 {
-                    MoonObjectHelper.OrderedInsertFromBack(new MoonPhrase(tick, sus, type),
-                        song.GetChart(instrument, diff).specialPhrases);
+                    AddPhrase(diff);
                 }
             }
             else
             {
-                MoonObjectHelper.OrderedInsertFromBack(new MoonPhrase(tick, sus, type),
-                    song.GetChart(instrument, difficulty.Value).specialPhrases);
+                AddPhrase(difficulty.Value);
+            }
+
+            void AddPhrase(MoonSong.Difficulty diff)
+            {
+                var phrases = song.GetChart(instrument, diff).specialPhrases;
+                int index = MoonObjectHelper.OrderedInsertFromBack(new MoonPhrase(tick, sus, type), phrases);
+                // Note-offs arrive shortest first. Keep that playable phrase, but preserve the
+                // longest same-tick marker for canonical BTrack (some rolls extend to song end).
+                var phrase = phrases[index];
+                if (sus > phrase.length)
+                {
+                    phrase.LongestDuplicateLength = Math.Max(phrase.LongestDuplicateLength, sus);
+                }
             }
         }
 

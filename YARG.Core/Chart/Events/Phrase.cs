@@ -55,6 +55,10 @@ namespace YARG.Core.Chart
     {
         public PhraseType Type { get; }
 
+        // Canonical BTrack merges duplicate MIDI markers even when gameplay uses the shorter one.
+        internal uint LongestDuplicateLength { get; set; }
+        internal uint AuthoredTickLength => Math.Max(TickLength, LongestDuplicateLength);
+
         /// <summary>
         /// Drum fill, including one rewritten to a big rock ending because it sits in a coda.
         /// Gameplay still sees <see cref="PhraseType.BigRockEnding"/> for the rewritten phrase.
@@ -71,6 +75,7 @@ namespace YARG.Core.Chart
         public Phrase(Phrase other) : base(other)
         {
             Type = other.Type;
+            LongestDuplicateLength = other.LongestDuplicateLength;
             IsDrumFreestyle = other.IsDrumFreestyle;
         }
 

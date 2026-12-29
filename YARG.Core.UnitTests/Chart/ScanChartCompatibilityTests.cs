@@ -516,6 +516,33 @@ public class ScanChartCompatibilityTests
         Assert.That(ReadDrumFreestyles(result.BTrack), Is.Empty);
     }
 
+    [TestCase(116, PhraseType.StarPower)]
+    [TestCase(103, PhraseType.Solo)]
+    [TestCase(126, PhraseType.TremoloLane)]
+    [TestCase(127, PhraseType.TrillLane)]
+    public void MidiDrums_DuplicateMarkersKeepLongestCanonicalPhrase(int marker, PhraseType type)
+    {
+        static SongChart Load(params MidiEvent[] markers)
+        {
+            var track = new TrackChunk(new SequenceTrackNameEvent("PART DRUMS"));
+            track.Events.AddRange(markers);
+            return SongChart.FromMidi(ParseSettings.Default_Midi,
+                new MidiFile(new TrackChunk(new SetTempoEvent(500000)), track));
+        }
+
+        var duplicate = Load(NoteOn(0, marker), NoteOn(0, marker), NoteOn(0, 97), NoteOff(1, 97),
+            NoteOff(119, marker), NoteOff(120, marker));
+        var shorter = Load(NoteOn(0, marker), NoteOn(0, 97), NoteOff(1, 97), NoteOff(119, marker));
+        var longer = Load(NoteOn(0, marker), NoteOn(0, 97), NoteOff(1, 97), NoteOff(239, marker));
+
+        var phrases = duplicate.FourLaneDrums.GetDifficulty(Difficulty.Expert).Phrases;
+        Assert.That(phrases.Single(p => p.Type == type).TickLength, Is.EqualTo(120));
+        Assert.That(Hash(duplicate, Instrument.FourLaneDrums).Hash, Is.EqualTo(Hash(shorter, Instrument.FourLaneDrums).Hash));
+        Assert.That(BTrackHasher.TryCalculateCanonicalDrumTrackHash(duplicate, Difficulty.Expert, out var actual), Is.True);
+        Assert.That(BTrackHasher.TryCalculateCanonicalDrumTrackHash(longer, Difficulty.Expert, out var expected), Is.True);
+        Assert.That(actual.Hash, Is.EqualTo(expected.Hash));
+    }
+
     [Test]
     public void MidiDrums_OnlyNote120DefinesAnAuthoredFreestyle()
     {

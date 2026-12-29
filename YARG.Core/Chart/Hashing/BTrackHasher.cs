@@ -623,23 +623,25 @@ namespace YARG.Core.Chart.Hashing
             return flags | selected;
         }
 
-        private static List<(long Tick, long Length)> GetPhrases(List<Phrase> phrases, PhraseType type, bool includeTerminalTick = false)
+        private static List<(long Tick, long Length)> GetPhrases(List<Phrase> phrases, PhraseType type,
+            Func<Phrase, uint> length, bool includeTerminalTick = false)
         {
             var extraTick = type == PhraseType.Solo && includeTerminalTick ? 1 : 0;
             return phrases
                 .Where(phrase => phrase.Type == type)
                 .GroupBy(phrase => phrase.Tick)
-                .Select(group => (Tick: (long) group.Key, Length: (long) group.Max(phrase => phrase.TickLength) + extraTick))
+                .Select(group => (Tick: (long) group.Key, Length: (long) group.Max(length) + extraTick))
                 .OrderBy(phrase => phrase.Tick)
                 .ToList();
         }
 
-        private static List<(long Tick, long Length, bool IsDouble)> GetFlexLanes(List<Phrase> phrases)
+        private static List<(long Tick, long Length, bool IsDouble)> GetFlexLanes(List<Phrase> phrases,
+            Func<Phrase, uint> length)
         {
             return phrases
                 .Where(phrase => phrase.Type is PhraseType.TremoloLane or PhraseType.TrillLane)
                 .GroupBy(phrase => new { phrase.Tick, IsDouble = phrase.Type == PhraseType.TrillLane })
-                .Select(group => (Tick: (long) group.Key.Tick, Length: (long) group.Max(phrase => phrase.TickLength), IsDouble: group.Key.IsDouble))
+                .Select(group => (Tick: (long) group.Key.Tick, Length: (long) group.Max(length), IsDouble: group.Key.IsDouble))
                 .OrderBy(lane => lane.Tick)
                 .ThenBy(lane => lane.IsDouble)
                 .ToList();
@@ -764,12 +766,15 @@ namespace YARG.Core.Chart.Hashing
             where TNote : Note<TNote>
         {
             var sections = CreateTimingSections(chart.SyncTrack);
-            var starPower = ResolveOverlaps(PruneEmptyPhrases(GetPhrases(track.Phrases, PhraseType.StarPower), notes),
+            Func<Phrase, uint> phraseLength = includeExtensions
+                ? static phrase => phrase.TickLength
+                : static phrase => phrase.AuthoredTickLength;
+            var starPower = ResolveOverlaps(PruneEmptyPhrases(GetPhrases(track.Phrases, PhraseType.StarPower, phraseLength), notes),
                 phrase => phrase.Tick, phrase => phrase.Length, (_, tick, length) => (tick, length));
-            var solos = GetPhrases(track.Phrases, PhraseType.Solo, chart.SoloSectionLengthIncludesTerminalTick);
+            var solos = GetPhrases(track.Phrases, PhraseType.Solo, phraseLength, chart.SoloSectionLengthIncludesTerminalTick);
             var soloSections = ResolveOverlaps(PruneEmptyPhrases(solos, notes),
                 phrase => phrase.Tick, phrase => phrase.Length, (_, tick, length) => (tick, length));
-            var flexLanes = PruneEmptyFlexLanes(GetFlexLanes(track.Phrases), notes);
+            var flexLanes = PruneEmptyFlexLanes(GetFlexLanes(track.Phrases, phraseLength), notes);
             var rangeShifts = GetRangeShifts(track.RangeShiftEvents);
 
             var drumFreestyles = track.AuthoredFreestyles;

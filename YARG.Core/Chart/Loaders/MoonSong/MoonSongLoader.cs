@@ -309,7 +309,10 @@ namespace YARG.Core.Chart
 
                 double time = _moonSong.TickToTime(moonPhrase.tick);
                 var newPhrase = new Phrase(phraseType.Value, time, GetLengthInTime(time, moonPhrase.tick, moonPhrase.length), moonPhrase.tick, moonPhrase.length,
-                    moonPhrase.ConvertedFromDrumFill);
+                    moonPhrase.ConvertedFromDrumFill)
+                {
+                    LongestDuplicateLength = moonPhrase.LongestDuplicateLength,
+                };
 
                 if (validatePhrase == null)
                 {

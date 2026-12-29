@@ -57,6 +57,7 @@ namespace MoonscraperChartEditor.Song
         }
 
         public uint length;
+        public uint LongestDuplicateLength;
         public Type type;
 
         /// <summary>
@@ -132,7 +133,7 @@ namespace MoonscraperChartEditor.Song
 
         public new MoonPhrase Clone()
         {
-            return new MoonPhrase(tick, length, type);
+            return new MoonPhrase(tick, length, type) { LongestDuplicateLength = LongestDuplicateLength };
         }
 
         public override string ToString()
